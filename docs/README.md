@@ -10,6 +10,8 @@
   [localhost HTTPS with Caddy](install-docker.md#optional-local-https-with-caddy).
 - [Import a broker stock tradebook](import-tradebook.md) — equity transaction
   history from a CSV/XLSX export (column mapping wizard).
+- [Dashboard returns](dashboard-returns.md) — current cost basis versus all-time
+  net invested, absolute return, and XIRR.
 - [AI workspace](ai-workspace.md) — deterministic portfolio health, daily brief,
   goal and scenario tools, plus optional OpenAI/OpenRouter chat behind the
   PII-safe context boundary.

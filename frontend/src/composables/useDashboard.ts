@@ -143,6 +143,7 @@ function _transactionCash(txn: DashboardTransaction): number {
 }
 
 function _signedFlow(txn: DashboardTransaction): SignedFlow | null {
+  if (txn.cost_basis_complete === false) return null
   const cash = _transactionCash(txn)
   if (_CASH_IN_TYPES.has(txn.transaction_type)) return { date: txn.date, amount: cash }
   if (_CASH_OUT_TYPES.has(txn.transaction_type) && cash) return { date: txn.date, amount: -cash }
@@ -590,20 +591,26 @@ export function useDashboard(investorId: Ref<number>) {
       })),
   )
 
-  const allTimeReturn = computed<PeriodReturn | null>(() => {
-    const s = summaryData.value
+  const lifetimeFlows = computed(() => {
     const latest = fullValueSeries.value.at(-1)
-    if (!s || !latest) return null
-    const lifetimeFlows = transactionsLoaded.value
+    return transactionsLoaded.value && latest
       ? _lifetimeSignedFlows(transactions.value, latest.date)
       : []
-    const amount =
-      lifetimeFlows.length > 0 ? latest.current - _sumFlows(lifetimeFlows) : num(s.total_inr) - latest.invested
+  })
+  const allTimeInvested = computed<number | null>(() =>
+    lifetimeFlows.value.length > 0 ? _sumFlows(lifetimeFlows.value) : null,
+  )
+
+  const allTimeReturn = computed<PeriodReturn | null>(() => {
+    const latest = fullValueSeries.value.at(-1)
+    const invested = allTimeInvested.value
+    if (!summaryData.value || !latest || invested === null) return null
+    const amount = latest.current - invested
     return {
       amount,
-      percent: s.xirr == null ? null : s.xirr * 100,
-      annualized: true,
-      fromDate: lifetimeFlows[0]?.date ?? fullValueSeries.value[0]?.date ?? latest.date,
+      percent: invested > 0 ? (amount / invested) * 100 : null,
+      annualized: false,
+      fromDate: lifetimeFlows.value[0]?.date ?? latest.date,
       toDate: latest.date,
       direction: _direction(amount),
       isAllTime: true,
@@ -812,6 +819,7 @@ export function useDashboard(investorId: Ref<number>) {
     range,
     returnWindow,
     returnWindowOptions: RETURN_WINDOW_OPTIONS,
+    allTimeInvested,
     allTimeReturn,
     selectedReturn,
     valueMarkers,

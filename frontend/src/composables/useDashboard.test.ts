@@ -319,17 +319,18 @@ describe('useDashboard', () => {
     expect(selectedReturn.value?.annualized).toBe(false)
   })
 
-  it('reuses the headline all-time return and xirr for the all-time window', async () => {
-    const { selectedReturn, setReturnWindow } = useDashboard(ref(1))
+  it('uses absolute gain over net lifetime investment for the all-time window', async () => {
+    const { allTimeInvested, selectedReturn, setReturnWindow } = useDashboard(ref(1))
     await flush()
     await flush()
 
     setReturnWindow('All')
     await flush()
 
+    expect(allTimeInvested.value).toBe(1000)
     expect(selectedReturn.value?.amount).toBe(6500)
-    expect(selectedReturn.value?.percent).toBeCloseTo(18.49)
-    expect(selectedReturn.value?.annualized).toBe(true)
+    expect(selectedReturn.value?.percent).toBeCloseTo(650)
+    expect(selectedReturn.value?.annualized).toBe(false)
     expect(selectedReturn.value?.isAllTime).toBe(true)
   })
 
@@ -360,12 +361,107 @@ describe('useDashboard', () => {
       return Promise.resolve({ data: null })
     })
 
-    const { allTimeReturn } = useDashboard(ref(1))
+    const { allTimeInvested, allTimeReturn, summary } = useDashboard(ref(1))
     await flush()
     await flush()
 
+    expect(summary.value.invested).toBe(5000) // still-held cost basis is a different metric
+    expect(allTimeInvested.value).toBe(6000) // 10000 bought - 4000 withdrawn
     expect(allTimeReturn.value?.amount).toBe(2000)
-    expect(allTimeReturn.value?.percent).toBeCloseTo(10)
-    expect(allTimeReturn.value?.annualized).toBe(true)
+    expect(allTimeReturn.value?.percent).toBeCloseTo((2000 / 6000) * 100)
+    expect(allTimeReturn.value?.annualized).toBe(false)
+  })
+
+  it('nets buys, withdrawals, and cash dividends but ignores incomplete history', async () => {
+    get.mockImplementation((path: string) => {
+      if (path.endsWith('/summary')) {
+        return Promise.resolve({ data: { ...SUMMARY, total_inr: '12000' } })
+      }
+      if (path.endsWith('/value-series')) {
+        return Promise.resolve({
+          data: {
+            points: [
+              { date: '2025-06-01', value_inr: '12000', invested_inr: '5000', stale: false },
+            ],
+          },
+        })
+      }
+      if (path.endsWith('/transactions')) {
+        return Promise.resolve({
+          data: [
+            { ...TXNS[0], id: 10, transaction_type: 'buy', amount: '10000' },
+            { ...TXNS[0], id: 11, transaction_type: 'sell', amount: '4000' },
+            { ...TXNS[0], id: 12, transaction_type: 'buy', amount: '2000' },
+            { ...TXNS[0], id: 13, transaction_type: 'dividend', amount: '1000' },
+            {
+              ...TXNS[0],
+              id: 14,
+              transaction_type: 'buy',
+              amount: '9000',
+              cost_basis_complete: false,
+            },
+          ],
+        })
+      }
+      return routeGet(path)
+    })
+
+    const { allTimeInvested, allTimeReturn } = useDashboard(ref(1))
+    await flush()
+    await flush()
+
+    expect(allTimeInvested.value).toBe(7000)
+    expect(allTimeReturn.value?.amount).toBe(5000)
+    expect(allTimeReturn.value?.percent).toBeCloseTo((5000 / 7000) * 100)
+  })
+
+  it('does not substitute held cost basis when lifetime transactions are missing', async () => {
+    get.mockImplementation((path: string) =>
+      path.endsWith('/transactions') ? Promise.resolve({ data: [] }) : routeGet(path),
+    )
+
+    const { allTimeInvested, allTimeReturn } = useDashboard(ref(1))
+    await flush()
+    await flush()
+
+    expect(allTimeInvested.value).toBeNull()
+    expect(allTimeReturn.value).toBeNull()
+  })
+
+  it('does not divide by a zero or negative net contribution', async () => {
+    get.mockImplementation((path: string) =>
+      path.endsWith('/transactions')
+        ? Promise.resolve({
+            data: [
+              { ...TXNS[0], id: 10, transaction_type: 'buy', amount: '1000' },
+              { ...TXNS[0], id: 11, transaction_type: 'sell', amount: '1000' },
+            ],
+          })
+        : routeGet(path),
+    )
+
+    const { allTimeInvested, allTimeReturn } = useDashboard(ref(1))
+    await flush()
+    await flush()
+
+    expect(allTimeInvested.value).toBe(0)
+    expect(allTimeReturn.value?.percent).toBeNull()
+
+    get.mockImplementation((path: string) =>
+      path.endsWith('/transactions')
+        ? Promise.resolve({
+            data: [
+              { ...TXNS[0], id: 10, transaction_type: 'buy', amount: '1000' },
+              { ...TXNS[0], id: 11, transaction_type: 'sell', amount: '1500' },
+            ],
+          })
+        : routeGet(path),
+    )
+    const negative = useDashboard(ref(1))
+    await flush()
+    await flush()
+
+    expect(negative.allTimeInvested.value).toBe(-500)
+    expect(negative.allTimeReturn.value?.percent).toBeNull()
   })
 })

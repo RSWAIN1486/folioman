@@ -72,6 +72,7 @@ const {
   range,
   returnWindow,
   returnWindowOptions,
+  allTimeInvested,
   allTimeReturn,
   selectedReturn,
   valueMarkers,
@@ -301,13 +302,19 @@ function formatReturnRate(ret: PeriodReturn): string | null {
         <span v-else class="kpi-na">Needs more history</span>
       </div>
       <div class="stat stat-return">
+        <span class="eyebrow">All-time invested</span>
+        <span v-if="allTimeInvested !== null" class="kpi-val">{{ formatInr(allTimeInvested) }}</span>
+        <span v-else class="kpi-na">Needs transaction history</span>
+        <span class="kpi-na">Net of withdrawals</span>
+      </div>
+      <div class="stat stat-return">
         <span class="eyebrow">All-time returns</span>
         <div v-if="allTimeReturn" class="window-return" :class="allTimeReturnClass">
           <span class="window-return-amount">{{ formatSignedInr(allTimeReturn.amount) }}</span>
           <span v-if="formatReturnRate(allTimeReturn)" class="window-return-rate">
             {{ formatReturnRate(allTimeReturn) }}
           </span>
-          <span v-else class="window-return-rate muted">p.a. unavailable</span>
+          <span v-else class="window-return-rate muted">Rate unavailable</span>
         </div>
         <span v-else class="kpi-na">Needs more history</span>
       </div>
@@ -477,7 +484,7 @@ function formatReturnRate(ret: PeriodReturn): string | null {
 /* ---- stat strip ---- */
 .stat-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--fm-space-4);
   padding: var(--fm-space-4) var(--fm-space-5);
 }
