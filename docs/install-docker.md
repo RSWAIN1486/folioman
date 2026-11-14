@@ -52,7 +52,7 @@ Generate the two keys and paste them into `server/.env`:
 # FOLIOMAN_SECRET_KEY — signs sessions and JWTs
 python3 -c "import secrets; print(secrets.token_urlsafe(64))"
 
-# FOLIOMAN_FERNET_KEY — encrypts PANs and redacted AI chats at rest.
+# FOLIOMAN_FERNET_KEY — encrypts PANs at rest.
 # BACK THIS UP — without it, already-encrypted data is unrecoverable.
 python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
@@ -64,10 +64,6 @@ Then set:
   `folioman.example.com` (or `localhost,127.0.0.1` for a local trial).
 
 `server/.env` is git-ignored. Keep it (and especially `FOLIOMAN_FERNET_KEY`) safe.
-
-Optional AI chat configuration is documented in
-[AI workspace](ai-workspace.md#external-chat-providers). Provider keys stay in
-`server/.env` and are passed only to the `app` container.
 
 ## 3. Start the stack
 

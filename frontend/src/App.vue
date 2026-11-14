@@ -66,53 +66,6 @@ const navLinks = computed<NavLink[]>(() => {
       icon: 'pi pi-file-edit',
       to: { name: 'capital-gains', params: { investorId } },
     })
-    links.push({
-      label: 'AI Workspace',
-      icon: 'pi pi-sparkles',
-      to: { name: 'ai-workspace', params: { investorId } },
-      children: [
-        {
-          label: 'Portfolio Health',
-          icon: 'pi pi-shield',
-          to: { name: 'ai-workspace', params: { investorId, module: 'health' } },
-        },
-        {
-          label: 'Daily Brief',
-          icon: 'pi pi-sun',
-          to: { name: 'ai-workspace', params: { investorId, module: 'brief' } },
-        },
-        {
-          label: 'Goals & SIP',
-          icon: 'pi pi-flag',
-          to: { name: 'ai-workspace', params: { investorId, module: 'goals' } },
-        },
-        {
-          label: 'Fund Research',
-          icon: 'pi pi-search',
-          to: { name: 'ai-workspace', params: { investorId, module: 'research' } },
-        },
-        {
-          label: 'Scheme Monitor',
-          icon: 'pi pi-bell',
-          to: { name: 'ai-workspace', params: { investorId, module: 'monitor' } },
-        },
-        {
-          label: 'Tax Planner',
-          icon: 'pi pi-calculator',
-          to: { name: 'ai-workspace', params: { investorId, module: 'tax' } },
-        },
-        {
-          label: 'What-If',
-          icon: 'pi pi-sliders-h',
-          to: { name: 'ai-workspace', params: { investorId, module: 'what-if' } },
-        },
-        {
-          label: 'Chat',
-          icon: 'pi pi-comments',
-          to: { name: 'ai-workspace', params: { investorId, module: 'chat' } },
-        },
-      ],
-    })
   }
   if (ui.selectedFamilyId !== null) {
     links.push({
@@ -146,7 +99,6 @@ const MOBILE_TABS = new Set([
   'Dashboard',
   'Integrity',
   'Capital Gains',
-  'AI Workspace',
   'Family',
   'Settings',
 ])
