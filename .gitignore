@@ -47,3 +47,4 @@ secrets/
 graphify-out/
 
 tmp.md
+deploy/hosted/deploy.env

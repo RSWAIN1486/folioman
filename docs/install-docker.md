@@ -205,6 +205,17 @@ To restore: bring up a fresh stack with the **same** `FOLIOMAN_FERNET_KEY`, then
 
 ## Upgrading
 
+For a host that cannot build the image itself, configure and run the reusable
+local deployment script documented in
+[`deploy/hosted/README.md`](../deploy/hosted/README.md#repeatable-upgrades):
+
+```bash
+./deploy/hosted/deploy.sh --check
+./deploy/hosted/deploy.sh
+```
+
+For a conventional Git checkout on a host with enough build capacity:
+
 ```bash
 git pull
 docker compose -f server/docker-compose.yml up -d --build

@@ -1,4 +1,5 @@
 ## Completed
+- Added a repeatable hosted deployment script with local AMD64 builds, SSH image transfer, retained database backups, app health gating, singleton scheduler restart, optional Lightsail SSH-rule management, and public health verification.
 - Removed the AI workspace, external model integrations, agent APIs, and encrypted chat storage from the web and desktop application.
 - Added a dedicated local Caddy override for loopback HTTPS using Caddy's internal development CA; the hosted override remains public-domain-only.
 - Added manual price-refresh actions in the Dashboard header and Settings → NAV freshness that refresh the advisor's tracked prices and recompute values immediately in both desktop and hosted/server mode.
