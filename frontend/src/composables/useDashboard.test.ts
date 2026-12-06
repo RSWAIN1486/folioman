@@ -237,6 +237,40 @@ describe('useDashboard', () => {
     expect(byAmc.every((s) => !!s.color)).toBe(true)
   })
 
+  it('maps per-fund allocation by invested amount (cost basis, not market value)', async () => {
+    const { summary } = useDashboard(ref(1))
+    await flush()
+    await flush()
+
+    const byFund = summary.value.allocationByFund
+    expect(byFund.map((s) => s.name)).toEqual(['Fund A']) // equity holding stays out
+    expect(byFund[0]).toMatchObject({ value: 5000 }) // invested 5000, not the 7500 value
+    expect(byFund[0].color).toBeTruthy()
+    expect(summary.value.mfInvestedTotal).toBe(5000)
+  })
+
+  it('caps the per-fund breakdown to the top 8 and folds the tail into "Others"', async () => {
+    const many = Array.from({ length: 10 }, (_, i) => ({
+      ...SUMMARY.holdings[0],
+      security_id: 100 + i,
+      name: `Fund ${i}`,
+      invested_inr: String(900 - i * 100),
+    }))
+    get.mockImplementation((path: string) =>
+      path.endsWith('/summary')
+        ? Promise.resolve({ data: { ...SUMMARY, holdings: many } })
+        : routeGet(path),
+    )
+    const { summary } = useDashboard(ref(1))
+    await flush()
+    await flush()
+
+    const byFund = summary.value.allocationByFund
+    expect(byFund).toHaveLength(9) // top 8 funds + Others
+    expect(byFund[8]).toMatchObject({ name: 'Others', value: 100 }) // tail 100 + 0
+    expect(summary.value.mfInvestedTotal).toBe(4500)
+  })
+
   it('caps the AMC breakdown to the top 6 and folds the tail into "Others"', async () => {
     // 9 buckets, value-desc 900..100; top 6 kept, tail (300+200+100) → Others.
     const many = Array.from({ length: 9 }, (_, i) => ({

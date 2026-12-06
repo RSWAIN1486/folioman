@@ -144,16 +144,32 @@ const periodReturn = computed<{ amount: number; pct: number } | null>(() => {
   return { amount: end - start, pct: ((end - start) / start) * 100 }
 })
 
-// Allocation: defaults to Asset class (the multi-asset overview); the toggle drills
-// into Equity/Debt. AMC concentration is a fund lens deferred to the Insights view.
-type AllocationGroup = 'asset' | 'category'
+// Allocation: defaults to per-fund invested amount (the fund lens); the toggle
+// drills into Equity/Debt.
+type AllocationGroup = 'fund' | 'category'
 const allocationGroups: { label: string; value: AllocationGroup }[] = [
-  { label: 'Asset class', value: 'asset' },
+  { label: 'Funds', value: 'fund' },
   { label: 'Equity/Debt', value: 'category' },
 ]
-const allocationGroup = ref<AllocationGroup>('asset')
+const allocationGroup = ref<AllocationGroup>('fund')
 const allocationData = computed(() =>
-  allocationGroup.value === 'asset' ? summary.value.allocation : summary.value.allocationByCategory,
+  allocationGroup.value === 'fund' ? summary.value.allocationByFund : summary.value.allocationByCategory,
+)
+// The centre label must match what the slices sum to: net worth for Equity/Debt,
+// mutual-funds invested for the fund lens.
+const allocationCenter = computed(() =>
+  formatInrCompact(
+    allocationGroup.value === 'fund' ? summary.value.mfInvestedTotal : summary.value.netWorth,
+  ),
+)
+// A portfolio with no mutual funds (equities-only, for now) can't render the fund
+// lens — fall back so the toggle never sits on an empty grouping.
+watch(
+  () => summary.value.allocationByFund.length,
+  (count) => {
+    if (count === 0 && allocationGroup.value === 'fund') allocationGroup.value = 'category'
+  },
+  { immediate: true },
 )
 
 function formatSignedInr(value: number): string {
@@ -343,7 +359,7 @@ function formatReturnRate(ret: PeriodReturn): string | null {
         <AllocationDonut
           v-if="loadCharts"
           :data="allocationData"
-          :center-label="formatInrCompact(summary.netWorth)"
+          :center-label="allocationCenter"
         />
         <div v-else class="chart-placeholder donut-placeholder" aria-hidden="true" />
       </article>

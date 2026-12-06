@@ -319,6 +319,7 @@ export interface DashboardSummary {
   allocation: AllocationSlice[] // by asset class (the "All" view; MF-only for now)
   allocationByCategory: AllocationSlice[] // equity vs debt
   allocationByAmc: AllocationSlice[] // by fund house
+  allocationByFund: AllocationSlice[] // one slice per mutual fund, by invested amount
   valueSeries: ValuePoint[]
   // Every priced holding, mapped for the asset-class summary + the asset-class page.
   holdings: HoldingRow[]
@@ -329,6 +330,7 @@ export interface DashboardSummary {
   mfByCategory: AllocationSlice[]
   mfByAmc: AllocationSlice[]
   mfTotal: number
+  mfInvestedTotal: number // Σ invested (cost basis) of MF holdings — the Funds donut centre
   // Stocks tab: equity holdings + their summed value (excludes MFs/other assets).
   stocks: StockRow[]
   stockTotal: number
@@ -350,6 +352,7 @@ const EMPTY: DashboardSummary = {
   allocation: [],
   allocationByCategory: [],
   allocationByAmc: [],
+  allocationByFund: [],
   valueSeries: [],
   holdings: [],
   topHoldings: [],
@@ -357,6 +360,7 @@ const EMPTY: DashboardSummary = {
   mfByCategory: [],
   mfByAmc: [],
   mfTotal: 0,
+  mfInvestedTotal: 0,
   stocks: [],
   stockTotal: 0,
   holdingsCount: 0,
@@ -371,14 +375,15 @@ function toSlices(
   cap?: number,
   label: (raw: string) => string = (raw) => raw,
 ): AllocationSlice[] {
-  const head = cap ? rows.slice(0, cap) : rows
+  const sorted = [...rows].sort((a, b) => num(b.value_inr) - num(a.value_inr))
+  const head = cap ? sorted.slice(0, cap) : sorted
   const slices = head.map<AllocationSlice>((r, i) => ({
     name: label(r.label),
     value: num(r.value_inr),
     color: color(r.label, i),
   }))
-  if (cap && rows.length > cap) {
-    const rest = rows.slice(cap).reduce((sum, r) => sum + num(r.value_inr), 0)
+  if (cap && sorted.length > cap) {
+    const rest = sorted.slice(cap).reduce((sum, r) => sum + num(r.value_inr), 0)
     if (rest > 0) slices.push({ name: 'Others', value: rest, color: 'var(--fm-asset-cash)' })
   }
   return slices
@@ -699,6 +704,15 @@ export function useDashboard(investorId: Ref<number>) {
         .map(([label, value]) => ({ label, value_inr: String(value) }))
     }
 
+    // "Funds" donut: one slice per mutual fund, by INVESTED amount (cost basis),
+    // not market value. Holdings without a known cost basis (e.g. a
+    // snapshot-only import) can't contribute an invested figure, so they're out.
+    const mfInvestedRows: { label: string; value_inr: string }[] = []
+    for (const h of mfHoldings) {
+      if (h.invested_inr == null) continue
+      mfInvestedRows.push({ label: h.name, value_inr: h.invested_inr })
+    }
+
     return {
       netWorth,
       invested,
@@ -720,6 +734,8 @@ export function useDashboard(investorId: Ref<number>) {
       // Cap fund-house slices so the donut legend stays readable; the tail rolls
       // into a neutral "Others" slice (backend already orders buckets value-desc).
       allocationByAmc: toSlices(s.amc_mix ?? [], (_label, i) => rampColor(i), 6, shortAmc),
+      // Cap so a long fund tail never drowns the ring; the tail rolls into "Others".
+      allocationByFund: toSlices(mfInvestedRows, (_label, i) => rampColor(i), 8),
       valueSeries: valueSeries.value,
       // Every priced holding → the asset-class summary on the dashboard and the
       // per-security list on the asset-class page. Carries cost basis for class sums.
@@ -781,6 +797,10 @@ export function useDashboard(investorId: Ref<number>) {
         shortAmc,
       ),
       mfTotal: mfHoldings.reduce((sum, h) => sum + num(h.value_inr), 0),
+      mfInvestedTotal: mfHoldings.reduce(
+        (sum, h) => sum + (h.invested_inr == null ? 0 : num(h.invested_inr)),
+        0,
+      ),
       stocks: (s.holdings ?? [])
         .filter((h) => h.security_type === 'equity')
         .map<StockRow>((h) => ({
