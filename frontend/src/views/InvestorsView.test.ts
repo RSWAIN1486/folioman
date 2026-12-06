@@ -3,6 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import PrimeVue from 'primevue/config'
+import ConfirmDialog from 'primevue/confirmdialog'
 import ConfirmationService from 'primevue/confirmationservice'
 import MultiSelect from 'primevue/multiselect'
 import { api } from '@/api/client'
@@ -10,18 +11,22 @@ import InvestorsView from './InvestorsView.vue'
 
 vi.mock('@/api/client', async (importActual) => {
   const actual = await importActual<typeof import('@/api/client')>()
-  return { ...actual, api: { GET: vi.fn(), POST: vi.fn() } }
+  return { ...actual, api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }
 })
 
-describe('creating a family from Investors', () => {
+describe('managing families from Investors', () => {
   let wrapper: VueWrapper
 
   beforeEach(async () => {
     vi.clearAllMocks()
+    const families = [
+      { id: 1, name: 'Current family' },
+      { id: 3, name: 'Empty family' },
+    ]
     vi.mocked(api.GET).mockImplementation((path) => {
       const data =
         path === '/api/families/'
-          ? [{ id: 1, name: 'Current family' }]
+          ? [...families]
           : path === '/api/investors/'
             ? [
                 { id: 10, name: 'Priya', family_id: 1 },
@@ -31,6 +36,10 @@ describe('creating a family from Investors', () => {
       return Promise.resolve({ data }) as never
     })
     vi.mocked(api.POST).mockResolvedValue({ data: { id: 2, name: 'New household' } } as never)
+    vi.mocked(api.DELETE).mockImplementation(() => {
+      families.pop()
+      return Promise.resolve({}) as never
+    })
 
     const router = createRouter({
       history: createMemoryHistory(),
@@ -38,12 +47,18 @@ describe('creating a family from Investors', () => {
     })
     await router.push('/')
     vi.spyOn(router, 'push')
-    wrapper = mount(InvestorsView, {
-      global: {
-        plugins: [createPinia(), router, PrimeVue, ConfirmationService],
-        stubs: { teleport: true },
+    wrapper = mount(
+      {
+        components: { InvestorsView, ConfirmDialog },
+        template: '<InvestorsView /><ConfirmDialog />',
       },
-    })
+      {
+        global: {
+          plugins: [createPinia(), router, PrimeVue, ConfirmationService],
+          stubs: { teleport: true },
+        },
+      },
+    )
     await flushPromises()
   })
 
@@ -95,5 +110,48 @@ describe('creating a family from Investors', () => {
     expect(api.POST).toHaveBeenCalledWith('/api/families/', {
       body: { name: 'New household', investor_ids: [20] },
     })
+  })
+
+  it('lists and deletes an empty family, freeing the name for reuse', async () => {
+    expect(wrapper.text()).not.toContain('Empty family')
+    await button('Manage families').trigger('click')
+    expect(wrapper.text()).toContain('0 investors')
+
+    await wrapper.get('button[aria-label="Delete Empty family"]').trigger('click')
+    expect(wrapper.get('[role="alertdialog"]').text()).toContain('This family has no investors.')
+    await button('Cancel').trigger('click')
+    expect(api.DELETE).not.toHaveBeenCalled()
+
+    await wrapper.get('button[aria-label="Delete Empty family"]').trigger('click')
+    await button('Delete family').trigger('click')
+    await flushPromises()
+    expect(api.DELETE).toHaveBeenCalledWith('/api/families/{family_id}', {
+      params: { path: { family_id: 3 } },
+    })
+    expect(wrapper.text()).not.toContain('Empty family')
+    expect(wrapper.text()).toContain('Current family')
+
+    await button('Close').trigger('click')
+    await button('New family').trigger('click')
+    await wrapper.get('#family-name').setValue('Empty family')
+    expect(button('Create family').attributes('disabled')).toBeUndefined()
+  })
+
+  it('points to Manage families when an empty group already uses the name', async () => {
+    await button('New family').trigger('click')
+    await wrapper.get('#family-name').setValue(' Empty family ')
+    expect(wrapper.get('#family-name-error').text()).toContain('Manage families')
+    expect(button('Create family').attributes('disabled')).toBeDefined()
+    await wrapper.get('#family-name').trigger('keyup.enter')
+    expect(api.POST).not.toHaveBeenCalled()
+  })
+
+  it('explains what happens to members when deleting a non-empty family', async () => {
+    await button('Manage families').trigger('click')
+    await wrapper.get('button[aria-label="Delete Current family"]').trigger('click')
+
+    expect(wrapper.get('[role="alertdialog"]').text()).toContain(
+      'Its 1 investor will move to Individual investors. Their holdings and transactions will be kept.',
+    )
   })
 })

@@ -226,6 +226,12 @@ function openFamilyMenu(e: Event, name: string): void {
 }
 
 // --- family dialog ----------------------------------------------------------
+const manageFamiliesVisible = ref(false)
+const managedFamilies = computed(() =>
+  roster.groups.flatMap(({ family, investors }) =>
+    family ? [{ family, investorCount: investors.length }] : [],
+  ),
+)
 const selectedInvestorIds = ref<number[]>([])
 const familyForm = reactive<{
   visible: boolean
@@ -245,6 +251,11 @@ const familyMemberOptions = computed(() =>
 const movingMembers = computed(() =>
   familyMemberOptions.value.filter((inv) => inv.family && familyForm.investorIds.includes(inv.id)),
 )
+const duplicateFamilyName = computed(() =>
+  roster.families.some(
+    (family) => family.id !== familyForm.id && family.name === familyForm.name.trim(),
+  ),
+)
 
 function openCreateFamily(investorIds: number[] = []): void {
   Object.assign(familyForm, {
@@ -260,7 +271,7 @@ function openRenameFamily(family: RosterFamily): void {
 }
 async function saveFamily(): Promise<void> {
   const name = familyForm.name.trim()
-  if (!name || readOnly.value || familyStore.saving) return
+  if (!name || duplicateFamilyName.value || readOnly.value || familyStore.saving) return
   const creating = familyForm.mode === 'create'
   const previousFamilyIds = new Set(
     creating ? movingMembers.value.map((member) => member.familyId) : [],
@@ -285,15 +296,19 @@ async function saveFamily(): Promise<void> {
   }
 }
 function confirmDeleteFamily(family: RosterFamily): void {
-  const n = memberCount(family.name)
+  if (readOnly.value || familyStore.saving) return
+  const n = roster.investors.filter((inv) => inv.familyId === family.id).length
   confirm.require({
     header: 'Delete family',
-    message: `Delete "${family.name}"?${n ? ` Its ${n} investor${n > 1 ? 's' : ''} move to ${SOLO_GROUP}.` : ''}`,
+    message: `Delete "${family.name}"?${n ? ` Its ${n} investor${n > 1 ? 's' : ''} will move to ${SOLO_GROUP}. Their holdings and transactions will be kept.` : ' This family has no investors.'}`,
     icon: 'pi pi-exclamation-triangle',
     rejectProps: { label: 'Cancel', severity: 'secondary', outlined: true },
-    acceptProps: { label: 'Delete', severity: 'danger' },
+    acceptProps: { label: 'Delete family', severity: 'danger' },
+    defaultFocus: 'reject',
     accept: async () => {
       if (await familyStore.deleteFamily(family.id)) {
+        if (ui.selectedFamilyId === family.id) ui.clearScope()
+        if (!hasFamilies.value) grouped.value = false
         ui.notify({ severity: 'success', summary: 'Family deleted' })
       }
     },
@@ -413,8 +428,17 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
       </div>
       <div class="actions">
         <Button
-          label="New family"
+          v-if="hasFamilies"
+          label="Manage families"
           icon="pi pi-sitemap"
+          severity="secondary"
+          outlined
+          size="small"
+          @click="manageFamiliesVisible = true"
+        />
+        <Button
+          label="New family"
+          icon="pi pi-plus"
           severity="secondary"
           outlined
           size="small"
@@ -691,6 +715,44 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
 
     <Menu ref="rowMenu" :model="rowMenuModel" popup />
 
+    <Dialog
+      v-model:visible="manageFamiliesVisible"
+      modal
+      header="Manage families"
+      :style="{ width: '28rem', maxWidth: 'calc(100vw - 2rem)' }"
+    >
+      <p class="family-manager-hint">All families are listed here, including empty groups.</p>
+      <ul v-if="hasFamilies" class="family-manager-list">
+        <li v-for="{ family, investorCount } in managedFamilies" :key="family.id">
+          <div class="member-option">
+            <strong>{{ family.name }}</strong>
+            <span class="field-hint">
+              {{ investorCount }} {{ investorCount === 1 ? 'investor' : 'investors' }}
+            </span>
+          </div>
+          <Button
+            label="Delete"
+            icon="pi pi-trash"
+            severity="danger"
+            text
+            size="small"
+            :aria-label="`Delete ${family.name}`"
+            :disabled="readOnly || familyStore.saving"
+            @click="confirmDeleteFamily(family)"
+          />
+        </li>
+      </ul>
+      <p v-else class="muted">No families yet.</p>
+      <template #footer>
+        <Button
+          label="Close"
+          severity="secondary"
+          outlined
+          @click="manageFamiliesVisible = false"
+        />
+      </template>
+    </Dialog>
+
     <!-- Family create / rename -->
     <Dialog
       v-model:visible="familyForm.visible"
@@ -706,9 +768,14 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
           id="family-name"
           v-model="familyForm.name"
           :disabled="familyStore.saving"
+          :invalid="duplicateFamilyName"
+          :aria-describedby="duplicateFamilyName ? 'family-name-error' : undefined"
           autofocus
           @keyup.enter="saveFamily"
         />
+        <span v-if="duplicateFamilyName" id="family-name-error" class="field-error">
+          A family with this name already exists. You can find it under Manage families.
+        </span>
       </div>
       <div v-if="familyForm.mode === 'create' && familyMemberOptions.length" class="field">
         <label id="family-members-label" for="family-members">
@@ -761,7 +828,7 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
                 : 'Create family'
           "
           :loading="familyStore.saving"
-          :disabled="!familyForm.name.trim() || readOnly"
+          :disabled="!familyForm.name.trim() || duplicateFamilyName || readOnly"
           @click="saveFamily"
         />
       </template>
@@ -849,6 +916,7 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
 }
 .page-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--fm-space-4);
@@ -861,6 +929,7 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
 }
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--fm-space-2);
 }
 .muted {
@@ -1159,6 +1228,28 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
 }
 .member-move {
   color: var(--fm-warn);
+}
+.family-manager-hint {
+  margin: 0 0 var(--fm-space-3);
+  color: var(--fm-text-muted);
+  font-size: 0.875rem;
+}
+.family-manager-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.family-manager-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fm-space-3);
+  padding: var(--fm-space-2) 0;
+  border-top: 1px solid var(--fm-border-subtle);
+  overflow-wrap: anywhere;
+}
+.family-manager-list button {
+  flex-shrink: 0;
 }
 
 @media (max-width: 640px) {
