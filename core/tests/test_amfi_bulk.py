@@ -87,3 +87,28 @@ def test_history_dash_isin_and_non_numeric_nav_handled():
     assert m["119551"][0].nav == Decimal("45.1200")
     assert "100000" not in m  # N.A. NAV row skipped
     assert "Scheme Code" not in m  # header skipped
+
+
+def test_navall_with_plan_and_option_columns():
+    report = (
+        "Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;"
+        "Scheme Name;Plan;Option;Net Asset Value;Date\n"
+        "122639;INF879O01027;-;Example Fund;Direct Plan;Growth;96.3596;04-Dec-2026"
+    )
+    points = parse_navall(report)
+    assert points["122639"].nav == Decimal("96.3596")
+    assert points["122639"].date == date(2026, 12, 4)
+    assert points["INF879O01027"] == points["122639"]
+
+
+def test_history_with_plan_and_option_columns():
+    report = (
+        "Scheme Code;NAV Name;Plan;Option;ISIN Div Payout/ISIN Growth;"
+        "ISIN Div Reinvestment;Net Asset Value;Date\n"
+        "122639;Example Fund;Direct Plan;Growth;INF879O01027;;96.1525;03-Dec-2026"
+    )
+    points = parse_nav_history(report)
+    assert points["122639"][0].nav == Decimal("96.1525")
+    assert points["122639"][0].date == date(2026, 12, 3)
+    assert points["INF879O01027"] == points["122639"]
+    assert "Direct Plan" not in points

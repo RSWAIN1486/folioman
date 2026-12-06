@@ -10,8 +10,8 @@ blocks, then data rows)::
     Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Net Asset Value;Date
     120503;INF209K01157;INF209K01165;Aditya Birla ...;123.4567;01-Jul-2026
 
-Non-data lines (the header, blanks, bare section names) have fewer than five
-``;`` and are skipped. A row whose NAV is non-numeric ("N.A.") is skipped.
+The newer feed adds Plan and Option before NAV. Non-data lines and rows with
+non-numeric NAVs ("N.A.") are skipped.
 """
 
 from __future__ import annotations
@@ -79,7 +79,9 @@ def parse_navall(text: str) -> dict[str, NAVPoint]:
     for line in text.splitlines():
         if line.count(";") < 5:  # header, blank, or a bare AMC/scheme-type name
             continue
-        code, isin_a, isin_b, _name, raw_nav, raw_date = line.split(";")[:6]
+        parts = line.split(";")
+        code, isin_a, isin_b = parts[:3]
+        raw_nav, raw_date = parts[-2:]
         try:
             nav = Decimal(raw_nav.strip())
             when = datetime.strptime(raw_date.strip(), "%d-%b-%Y").date()
@@ -108,16 +110,24 @@ def fetch_range(
 def parse_nav_history(text: str) -> dict[str, list[NAVPoint]]:
     """Parse the NAV history report into ``{amfi_code | isin: [NAVPoint, ...]}``.
 
-    Columns differ from NAVAll.txt (name comes second, ISINs third/fourth):
+    The legacy columns are:
     ``Scheme Code;Scheme Name;ISIN Div Payout/Growth;ISIN Div Reinvestment;NAV;
-    Repurchase;Sale;Date``. Points accumulate per key across the requested dates.
+    Repurchase;Sale;Date``. The newer report adds Plan and Option before the
+    ISINs and removes Repurchase and Sale.
     """
     out: dict[str, list[NAVPoint]] = defaultdict(list)
+    isin_index, nav_index = 2, 4
     for line in text.splitlines():
         if line.count(";") < 7:  # header, blank, or a bare AMC/scheme-type name
             continue
         parts = line.split(";")
-        code, _name, isin_a, isin_b, raw_nav, _repurchase, _sale, raw_date = parts[:8]
+        if parts[0].strip().lower() == "scheme code":
+            has_plan = [p.strip().lower() for p in parts[2:4]] == ["plan", "option"]
+            isin_index, nav_index = (4, 6) if has_plan else (2, 4)
+            continue
+        code = parts[0]
+        isin_a, isin_b = parts[isin_index : isin_index + 2]
+        raw_nav, raw_date = parts[nav_index], parts[7]
         try:
             nav = Decimal(raw_nav.strip())
             when = datetime.strptime(raw_date.strip(), "%d-%b-%Y").date()
