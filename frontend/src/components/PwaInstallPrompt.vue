@@ -37,7 +37,7 @@ function dismissIosTip(): void {
       @close="dismissIosTip"
     >
       Install: tap <i class="pi pi-upload" aria-label="Share" /> Share, then
-      <strong>Add to Home Screen</strong>.
+      <strong>Add to Home Screen</strong>. If shown, turn on <strong>Open as Web App</strong>.
     </Message>
   </div>
 </template>

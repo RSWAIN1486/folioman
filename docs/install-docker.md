@@ -194,7 +194,31 @@ docker compose -f server/docker-compose.yml -f deploy/hosted/compose.caddy.yml u
 
 Caddy provisions the certificate on boot; the app is then reachable at
 `https://folioman.example.com`. See [`deploy/hosted/`](../deploy/hosted/README.md)
-for details and a port-hardening note.
+for deployment details.
+
+## Install on a phone (PWA)
+
+Use the same publicly trusted HTTPS address as the desktop browser. There is no
+app-store download, new server, or separate portfolio database.
+
+- **iPhone (Safari):** open Folioman, tap **Share > Add to Home Screen**, enable
+  **Open as Web App** if offered, then tap **Add**.
+- **Android (Chrome):** open Folioman and choose **Install Folioman** if shown,
+  or use Chrome's menu: **Install and create shortcut > Install** (on some
+  versions, **Add to Home screen > Install**).
+
+Open the icon, sign in, and check the Investors page and a dashboard. Each device
+may require its own sign-in. The app shell is cached for faster launch, but you
+need a connection to use portfolio data. If Folioman offers a new version after
+a deployment, accept the update when you are not editing anything.
+
+Investor and family records are scoped to the login that owns them. Installing
+on another phone does not share records with a different login or create a new
+user. A family group is for aggregating portfolios, not granting access.
+
+If you change to a different hostname later, install from the new HTTPS address
+on each phone and remove the old icon. The installation is tied to its origin,
+not to the database backing it.
 
 ## Backups
 

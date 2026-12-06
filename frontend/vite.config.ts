@@ -38,6 +38,7 @@ export default defineConfig({
       // injected into the manifest by the assets generator (pwa-assets.config.ts).
       pwaAssets: { config: true },
       manifest: {
+        id: '/',
         name: 'Folioman',
         short_name: 'Folioman',
         description: 'Mutual-fund portfolio tracking for advisors and families.',
@@ -51,21 +52,17 @@ export default defineConfig({
       workbox: {
         // Precache the app shell (HTML + JS + CSS + icons).
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        globIgnores: ['**/pwa-cache-cleanup.js'],
+        importScripts: ['pwa-cache-cleanup.js'],
         // SPA deep links fall back to index.html; never intercept the API.
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {
-            // A flaky mobile network should never show stale portfolio data:
-            // hit the network first, fall back to the last cached response.
+            // Keep private responses out of both Cache Storage and HTTP cache.
             urlPattern: ({ url }) => url.pathname.startsWith('/api/'),
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'folioman-api',
-              networkTimeoutSeconds: 5,
-              expiration: { maxEntries: 64, maxAgeSeconds: 60 * 60 * 24 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
+            handler: 'NetworkOnly',
+            options: { fetchOptions: { cache: 'no-store' } },
           },
         ],
       },

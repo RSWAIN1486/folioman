@@ -49,6 +49,7 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.middleware.common.CommonMiddleware",
+    "folioman_app.middleware.ApiNoStoreMiddleware",
     # Enforces read-only mode for the public hosted demo (no-op unless DEMO_MODE).
     "folioman_app.middleware.DemoReadOnlyMiddleware",
 ]
@@ -145,6 +146,7 @@ if Path(FRONTEND_DIST).is_dir():
     # WhiteNoise keeps index.html uncached so new builds are picked up.
     WHITENOISE_ROOT = FRONTEND_DIST
     WHITENOISE_INDEX_FILE = True
+    WHITENOISE_MIMETYPES = {".webmanifest": "application/manifest+json"}
 
 # --- PAN-at-rest encryption key (security/keys.py) -------------------------
 # Resolution order: FOLIOMAN_FERNET_KEY env -> FERNET_KEY_PATH file (autogen on

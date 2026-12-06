@@ -12,6 +12,8 @@ these add an optional TLS layer.
 | `deploy.env.example` | Host-specific deployment settings template. Copy it to the git-ignored `deploy.env`. |
 
 Full walkthrough: [`docs/install-docker.md`](../../docs/install-docker.md).
+For iPhone and Android, see [Install on a phone (PWA)](../../docs/install-docker.md#install-on-a-phone-pwa).
+The same image and HTTPS address serve the browser and installed app.
 
 Quick TLS bring-up (from the repo root, after `server/.env` is configured):
 

@@ -15,6 +15,7 @@ from collections.abc import Callable
 
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.utils.cache import add_never_cache_headers
 
 # Methods that never mutate state — always allowed.
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -22,6 +23,19 @@ _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 # (login itself changes no portfolio data). Everything else under /api is frozen.
 _WRITE_ALLOWLIST = ("/api/auth/",)
 _API_PREFIX = "/api/"
+
+
+class ApiNoStoreMiddleware:
+    """Keep financial API responses and auth tokens out of HTTP caches."""
+
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        response = self.get_response(request)
+        if request.path.startswith(_API_PREFIX):
+            add_never_cache_headers(response)
+        return response
 
 
 class DemoReadOnlyMiddleware:

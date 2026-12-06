@@ -10,6 +10,7 @@ from folioman_app.api import health
 def test_health_ok_when_database_reachable(client):
     resp = client.get("/api/health")
     assert resp.status_code == 200
+    assert "no-store" in resp.headers["Cache-Control"]
     body = resp.json()
     assert body == {"status": "ok", "database": "ok"}
 
@@ -19,6 +20,7 @@ def test_health_503_when_database_unreachable(client, monkeypatch):
     monkeypatch.setattr(health, "_database_ok", lambda: False)
     resp = client.get("/api/health")
     assert resp.status_code == 503
+    assert "no-store" in resp.headers["Cache-Control"]
     assert resp.json() == {"status": "error", "database": "unavailable"}
 
 
