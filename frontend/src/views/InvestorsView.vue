@@ -4,8 +4,10 @@ import { useRouter } from 'vue-router'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import Button from 'primevue/button'
+import Checkbox from 'primevue/checkbox'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
+import MultiSelect from 'primevue/multiselect'
 import Select from 'primevue/select'
 import ToggleButton from 'primevue/togglebutton'
 import IconField from 'primevue/iconfield'
@@ -40,6 +42,9 @@ const familyOptions = computed(() => [
 
 const agg = computed(() => metrics.rosterAggregate.value)
 const hasFamilies = computed(() => roster.families.length > 0)
+const familyCount = computed(() =>
+  roster.loaded && !roster.error ? roster.families.length : (agg.value?.familyCount ?? 0),
+)
 
 // Roster loaded but a request errored and nothing came back → the server is
 // unreachable (vs a genuinely empty roster). Show an honest retry state.
@@ -221,30 +226,61 @@ function openFamilyMenu(e: Event, name: string): void {
 }
 
 // --- family dialog ----------------------------------------------------------
+const selectedInvestorIds = ref<number[]>([])
 const familyForm = reactive<{
   visible: boolean
   mode: 'create' | 'rename'
   id: number | null
   name: string
-}>({ visible: false, mode: 'create', id: null, name: '' })
-function openCreateFamily(): void {
-  Object.assign(familyForm, { visible: true, mode: 'create', id: null, name: '' })
+  investorIds: number[]
+}>({ visible: false, mode: 'create', id: null, name: '', investorIds: [] })
+const familyMemberOptions = computed(() =>
+  roster.investors.map((inv) => ({
+    id: inv.id,
+    name: inv.name,
+    familyId: inv.familyId,
+    family: roster.familyName(inv.familyId),
+  })),
+)
+const movingMembers = computed(() =>
+  familyMemberOptions.value.filter((inv) => inv.family && familyForm.investorIds.includes(inv.id)),
+)
+
+function openCreateFamily(investorIds: number[] = []): void {
+  Object.assign(familyForm, {
+    visible: true,
+    mode: 'create',
+    id: null,
+    name: '',
+    investorIds: [...investorIds],
+  })
 }
 function openRenameFamily(family: RosterFamily): void {
   Object.assign(familyForm, { visible: true, mode: 'rename', id: family.id, name: family.name })
 }
 async function saveFamily(): Promise<void> {
   const name = familyForm.name.trim()
-  if (!name) return
-  const ok =
-    familyForm.mode === 'create'
-      ? await familyStore.createFamily(name)
-      : await familyStore.renameFamily(familyForm.id as number, name)
-  if (ok) {
+  if (!name || readOnly.value || familyStore.saving) return
+  const creating = familyForm.mode === 'create'
+  const previousFamilyIds = new Set(
+    creating ? movingMembers.value.map((member) => member.familyId) : [],
+  )
+  const saved = creating
+    ? await familyStore.createFamily(name, familyForm.investorIds)
+    : await familyStore.renameFamily(familyForm.id as number, name)
+  if (saved) {
+    if (creating) {
+      selectedInvestorIds.value = []
+      grouped.value = true
+      for (const id of previousFamilyIds) {
+        if (id !== null) void metrics.loadFamilyAggregate(id, true)
+      }
+      void metrics.loadFamilyAggregate(saved.id)
+    }
     familyForm.visible = false
     ui.notify({
       severity: 'success',
-      summary: familyForm.mode === 'create' ? 'Family created' : 'Family renamed',
+      summary: creating ? 'Family created' : 'Family renamed',
     })
   }
 }
@@ -375,7 +411,7 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
           <i class="pi pi-info-circle" /> Showing demo data — no backend connected.
         </p>
       </div>
-      <div v-if="!ui.isMobile" class="actions">
+      <div class="actions">
         <Button
           label="New family"
           icon="pi pi-sitemap"
@@ -383,9 +419,10 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
           outlined
           size="small"
           :disabled="readOnly"
-          @click="openCreateFamily"
+          @click="openCreateFamily()"
         />
         <Button
+          v-if="!ui.isMobile"
           label="Add manually"
           icon="pi pi-user-plus"
           severity="secondary"
@@ -395,7 +432,13 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
           @click="openCreateInvestor()"
         />
         <!-- Primary path: an import creates the investor from the CAS automatically. -->
-        <Button label="Import" icon="pi pi-download" size="small" @click="goImport" />
+        <Button
+          v-if="!ui.isMobile"
+          label="Import"
+          icon="pi pi-download"
+          size="small"
+          @click="goImport"
+        />
       </div>
     </header>
 
@@ -405,8 +448,8 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
         <p class="rs-value">{{ formatInr(agg.totalInr) }}</p>
         <p class="rs-sub">
           {{ agg.investorCount }} investor{{ agg.investorCount === 1 ? '' : 's' }}
-          <template v-if="agg.familyCount > 0">
-            · {{ agg.familyCount }} {{ agg.familyCount === 1 ? 'family' : 'families' }}</template
+          <template v-if="familyCount > 0">
+            · {{ familyCount }} {{ familyCount === 1 ? 'family' : 'families' }}</template
           >
           <span
             v-if="agg.navsStale && agg.navsAsOf"
@@ -478,6 +521,31 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
         />
       </div>
 
+      <div v-if="!readOnly" class="family-selection">
+        <span aria-live="polite">
+          {{
+            selectedInvestorIds.length
+              ? `${selectedInvestorIds.length} selected`
+              : 'Select investors to group into a family.'
+          }}
+        </span>
+        <template v-if="selectedInvestorIds.length">
+          <Button
+            label="Create family"
+            icon="pi pi-sitemap"
+            size="small"
+            @click="openCreateFamily(selectedInvestorIds)"
+          />
+          <Button
+            label="Clear selection"
+            size="small"
+            severity="secondary"
+            text
+            @click="selectedInvestorIds = []"
+          />
+        </template>
+      </div>
+
       <DataTable
         :value="rows"
         data-key="id"
@@ -523,6 +591,17 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
           </div>
         </template>
 
+        <Column v-if="!readOnly" class="col-select">
+          <template #body="{ data }">
+            <div @click.stop>
+              <Checkbox
+                v-model="selectedInvestorIds"
+                :value="(data as Row).id"
+                :aria-label="`Select ${(data as Row).name}`"
+              />
+            </div>
+          </template>
+        </Column>
         <Column field="name" header="Investor" :sortable="!grouped">
           <template #body="{ data }">
             <div class="inv-name-cell">
@@ -617,16 +696,70 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
       v-model:visible="familyForm.visible"
       modal
       :header="familyForm.mode === 'create' ? 'New family' : 'Rename family'"
-      :style="{ width: '24rem' }"
+      :style="{ width: '26rem', maxWidth: 'calc(100vw - 2rem)' }"
+      :closable="!familyStore.saving"
+      :close-on-escape="!familyStore.saving"
     >
       <div class="field">
         <label for="family-name">Family name</label>
-        <InputText id="family-name" v-model="familyForm.name" autofocus @keyup.enter="saveFamily" />
+        <InputText
+          id="family-name"
+          v-model="familyForm.name"
+          :disabled="familyStore.saving"
+          autofocus
+          @keyup.enter="saveFamily"
+        />
+      </div>
+      <div v-if="familyForm.mode === 'create' && familyMemberOptions.length" class="field">
+        <label id="family-members-label" for="family-members">
+          Existing investors <span class="optional">(optional)</span>
+        </label>
+        <MultiSelect
+          v-model="familyForm.investorIds"
+          input-id="family-members"
+          aria-labelledby="family-members-label"
+          :options="familyMemberOptions"
+          option-label="name"
+          option-value="id"
+          :filter-fields="['name', 'family']"
+          filter
+          filter-placeholder="Find an investor or family"
+          :show-toggle-all="false"
+          :max-selected-labels="2"
+          :disabled="familyStore.saving || readOnly"
+          placeholder="Select investors"
+        >
+          <template #option="{ option }">
+            <div class="member-option">
+              <span>{{ option.name }}</span>
+              <span class="field-hint">{{ option.family ?? 'No family' }}</span>
+            </div>
+          </template>
+        </MultiSelect>
+        <span v-if="movingMembers.length" class="field-hint member-move" aria-live="polite">
+          {{
+            movingMembers.length === 1
+              ? `${movingMembers[0]?.name} will move from ${movingMembers[0]?.family}.`
+              : `${movingMembers.length} investors will move from their current families.`
+          }}
+        </span>
       </div>
       <template #footer>
-        <Button label="Cancel" severity="secondary" outlined @click="familyForm.visible = false" />
         <Button
-          label="Save"
+          label="Cancel"
+          severity="secondary"
+          outlined
+          :disabled="familyStore.saving"
+          @click="familyForm.visible = false"
+        />
+        <Button
+          :label="
+            familyForm.mode === 'rename'
+              ? 'Save'
+              : movingMembers.length
+                ? 'Create and move'
+                : 'Create family'
+          "
           :loading="familyStore.saving"
           :disabled="!familyForm.name.trim() || readOnly"
           @click="saveFamily"
@@ -835,6 +968,19 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
 .search :deep(input) {
   width: 100%;
 }
+.family-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fm-space-2);
+  min-height: 2rem;
+  margin-bottom: var(--fm-space-2);
+  color: var(--fm-text-muted);
+  font-size: 0.8125rem;
+}
+:deep(.col-select) {
+  width: 2.75rem;
+}
 
 /* Group subheader */
 .grp {
@@ -1006,6 +1152,13 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
 .field-error {
   font-size: 0.75rem;
   color: var(--fm-danger, #d32f2f);
+}
+.member-option {
+  display: grid;
+  gap: var(--fm-space-1);
+}
+.member-move {
+  color: var(--fm-warn);
 }
 
 @media (max-width: 640px) {

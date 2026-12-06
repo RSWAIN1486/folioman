@@ -12,12 +12,16 @@ from __future__ import annotations
 from datetime import date
 from typing import Literal
 
+from django.db import IntegrityError, transaction
 from django.db.models import Count
+from django.utils import timezone
 from ninja import Query, Router, Status
+from ninja.errors import HttpError
 
-from folioman_app.api.auth import families_for, get_owned_family
+from folioman_app.api.auth import families_for, get_owned_family, investors_for
 from folioman_app.api.schemas import (
     FamilyAggregateOut,
+    FamilyCreateIn,
     FamilyDetailOut,
     FamilyIn,
     FamilyOut,
@@ -46,9 +50,26 @@ def list_families(request):
 
 
 @router.post("/", response={201: FamilyOut})
-def create_family(request, payload: FamilyIn):
-    family = Family.objects.create(owned_by=request.auth, name=payload.name)
-    family.investor_count = 0
+def create_family(request, payload: FamilyCreateIn):
+    investor_ids = set(payload.investor_ids)
+    try:
+        with transaction.atomic():
+            members = investors_for(request).filter(pk__in=investor_ids)
+            if (
+                investor_ids
+                and set(members.select_for_update().order_by("pk").values_list("pk", flat=True))
+                != investor_ids
+            ):
+                raise HttpError(404, "One or more selected investors could not be found.")
+
+            family = Family.objects.create(owned_by=request.auth, name=payload.name)
+            if investor_ids:
+                members.update(family=family, updated_at=timezone.now())
+    except IntegrityError as exc:
+        if families_for(request).filter(name=payload.name).exists():
+            raise HttpError(409, "A family with this name already exists.") from exc
+        raise
+    family.investor_count = len(investor_ids)
     return Status(201, family)
 
 

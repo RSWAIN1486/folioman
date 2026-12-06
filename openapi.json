@@ -561,6 +561,26 @@
         "title": "FamilyAggregateOut",
         "type": "object"
       },
+      "FamilyCreateIn": {
+        "properties": {
+          "investor_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Investor Ids",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "FamilyCreateIn",
+        "type": "object"
+      },
       "FamilyDetailOut": {
         "properties": {
           "created_at": {
@@ -3489,7 +3509,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FamilyIn"
+                "$ref": "#/components/schemas/FamilyCreateIn"
               }
             }
           },

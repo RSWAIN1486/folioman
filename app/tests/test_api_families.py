@@ -6,7 +6,7 @@ import datetime as dt
 from decimal import Decimal
 
 import pytest
-from folioman_app.models import Investor, NAVHistory
+from folioman_app.models import Family, Investor, NAVHistory
 from folioman_core.models import SecurityType
 
 pytestmark = pytest.mark.django_db
@@ -22,6 +22,59 @@ def test_create_family_starts_empty(client):
     body = resp.json()
     assert body["name"] == "Sharma Family"
     assert body["investor_count"] == 0
+
+
+def test_create_family_with_existing_investors(client, make_family, make_investor):
+    old_family = make_family()
+    solo = make_investor()
+    moving = make_investor(family=old_family)
+    staying = make_investor(family=old_family)
+
+    resp = _post(
+        client,
+        "/api/families/",
+        {"name": "New family", "investor_ids": [solo.id, moving.id, moving.id]},
+    )
+
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["investor_count"] == 2
+    detail = client.get(f"/api/families/{body['id']}").json()
+    assert {i["id"] for i in detail["investors"]} == {solo.id, moving.id}
+    assert list(old_family.investors.values_list("id", flat=True)) == [staying.id]
+
+
+def test_create_family_rejects_unknown_or_unowned_members_atomically(
+    client, django_user_model, make_family, make_investor
+):
+    old_family = make_family()
+    owned = make_investor(family=old_family)
+    other = make_investor(owned_by=django_user_model.objects.create_user(username="other"))
+
+    for unavailable_id in (other.id, other.id + 1):
+        resp = _post(
+            client,
+            "/api/families/",
+            {"name": "New family", "investor_ids": [owned.id, unavailable_id]},
+        )
+        assert resp.status_code == 404
+
+    assert not Family.objects.filter(name="New family").exists()
+    owned.refresh_from_db()
+    other.refresh_from_db()
+    assert owned.family_id == old_family.id
+    assert other.family_id is None
+
+
+def test_duplicate_family_name_does_not_move_members(client, make_family, make_investor):
+    existing = make_family()
+    solo = make_investor()
+
+    resp = _post(client, "/api/families/", {"name": existing.name, "investor_ids": [solo.id]})
+
+    assert resp.status_code == 409
+    solo.refresh_from_db()
+    assert solo.family_id is None
 
 
 def test_family_detail_embeds_investors(client, make_family, make_investor):

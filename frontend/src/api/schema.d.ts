@@ -1223,6 +1223,13 @@ export interface components {
             /** Xirr */
             xirr?: number | null;
         };
+        /** FamilyCreateIn */
+        FamilyCreateIn: {
+            /** Investor Ids */
+            investor_ids?: number[];
+            /** Name */
+            name: string;
+        };
         /** FamilyDetailOut */
         FamilyDetailOut: {
             /**
@@ -2420,7 +2427,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FamilyIn"];
+                "application/json": components["schemas"]["FamilyCreateIn"];
             };
         };
         responses: {

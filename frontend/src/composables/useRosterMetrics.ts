@@ -90,9 +90,9 @@ export function useRosterMetrics() {
     }
   }
 
-  async function loadFamilyAggregate(familyId: number): Promise<void> {
+  async function loadFamilyAggregate(familyId: number, refresh = false): Promise<void> {
     const key = `f:${familyId}`
-    if (familyAggregates.value[familyId] || pending.value[key]) return
+    if (!refresh && (familyAggregates.value[familyId] || pending.value[key])) return
     pending.value = { ...pending.value, [key]: true }
     try {
       const { data, error } = await api.GET('/api/families/{family_id}/aggregate', {

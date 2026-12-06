@@ -65,6 +65,10 @@ class FamilyIn(Schema):
     name: str
 
 
+class FamilyCreateIn(FamilyIn):
+    investor_ids: list[int] = Field(default_factory=list)
+
+
 class FamilyOut(Schema):
     id: int
     name: str

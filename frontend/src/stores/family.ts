@@ -29,10 +29,13 @@ export const useFamilyStore = defineStore('family', () => {
     }
   }
 
-  function createFamily(name: string): Promise<FamilyOut | null> {
+  function createFamily(name: string, investorIds: number[] = []): Promise<FamilyOut | null> {
     return guard(
       async () =>
-        unwrap(await api.POST('/api/families/', { body: { name } }), 'create family failed'),
+        unwrap(
+          await api.POST('/api/families/', { body: { name, investor_ids: investorIds } }),
+          'create family failed',
+        ),
       'Could not create family',
     )
   }
