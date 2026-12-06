@@ -3404,6 +3404,7 @@ export interface operations {
         parameters: {
             query?: {
                 as_of?: string | null;
+                asset?: ("mf" | "stocks") | null;
             };
             header?: never;
             path: {
@@ -3426,7 +3427,9 @@ export interface operations {
     };
     folioman_app_api_investors_list_transactions: {
         parameters: {
-            query?: never;
+            query?: {
+                asset?: ("mf" | "stocks") | null;
+            };
             header?: never;
             path: {
                 investor_id: number;
@@ -3500,6 +3503,7 @@ export interface operations {
                 from?: string | null;
                 to?: string | null;
                 granularity?: "daily" | "weekly" | "monthly";
+                asset?: ("mf" | "stocks") | null;
             };
             header?: never;
             path: {

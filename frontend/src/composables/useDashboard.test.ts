@@ -130,6 +130,47 @@ describe('useDashboard', () => {
     get.mockImplementation((path: string) => routeGet(path))
   })
 
+  it('loads a coherent asset view and ignores late responses from a prior selection', async () => {
+    let resolveStocks!: (result: { data: typeof SUMMARY }) => void
+    get.mockImplementation((path: string, params: { params: { query?: { asset?: string } } }) => {
+      const asset = params.params.query?.asset
+      if (asset === 'stocks' && path.endsWith('/summary')) {
+        return new Promise((resolve) => (resolveStocks = resolve))
+      }
+      if (asset === 'mf' && path.endsWith('/summary')) {
+        return Promise.resolve({ data: { ...SUMMARY, holdings: [SUMMARY.holdings[0]] } })
+      }
+      return routeGet(path)
+    })
+    const { asset, summary, valueMarkers, allTimeInvested, loading } = useDashboard(ref(1))
+    await flush()
+    expect(asset.value).toBe('both')
+    expect(summary.value.holdings).toHaveLength(2)
+
+    asset.value = 'stocks'
+    expect(loading.value).toBe(true)
+    expect(summary.value.valueSeries).toEqual([])
+    asset.value = 'mf'
+    await flush()
+    resolveStocks({ data: { ...SUMMARY, total_inr: '14000' } })
+    await flush()
+
+    expect(loading.value).toBe(false)
+    expect(summary.value.netWorth).toBe(7500)
+    expect(summary.value.invested).toBe(5000)
+    expect(summary.value.holdings.map((h) => h.securityType)).toEqual(['mf'])
+    expect(valueMarkers.value.map((m) => m.securityId)).toEqual([1])
+    expect(allTimeInvested.value).toBe(1000)
+    for (const endpoint of ['summary', 'value-series', 'transactions']) {
+      expect(get).toHaveBeenCalledWith(
+        `/api/investors/{investor_id}/${endpoint}`,
+        expect.objectContaining({
+          params: expect.objectContaining({ query: expect.objectContaining({ asset: 'mf' }) }),
+        }),
+      )
+    }
+  })
+
   it('maps the live summary + series into the dashboard view-model', async () => {
     const { summary } = useDashboard(ref(1))
     await flush()

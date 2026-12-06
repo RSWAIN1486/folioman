@@ -42,6 +42,18 @@ Zerodha’s file columns look like:
 
 Other brokers use different header names — that is expected.
 
+## Exporting from Groww
+
+Open **Profile → Reports → Transactions**, then download **Stocks Order History**
+as Excel. Folioman recognizes this layout, keeps executed orders, and calculates
+average price as trade value divided by quantity. The export does not identify
+delivery versus intraday or include charges. Check that the file contains only
+delivery trades before confirming the import.
+
+For the account number, use the full **16-digit BO ID** under **Profile → Account
+Details** in Groww. The workbook's trading client code is a separate identifier.
+If the matching demat account is already in Folioman, select it instead.
+
 ## Importing in Folioman
 
 1. Open **Import** and choose **Stock tradebook**.

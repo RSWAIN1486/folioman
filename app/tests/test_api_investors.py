@@ -6,6 +6,7 @@ import datetime as dt
 from decimal import Decimal
 
 import pytest
+from folioman_app.models import InvestorValue, NAVHistory
 
 pytestmark = pytest.mark.django_db
 
@@ -24,6 +25,46 @@ def test_openapi_lists_investor_and_family_routes(client):
     assert "/api/investors/" in paths
     assert "/api/families/" in paths
     assert "/api/families/{family_id}/aggregate" in paths
+
+
+def test_dashboard_asset_filter_includes_exited_positions_in_history(
+    client, investor, make_security, make_transaction
+):
+    start, end = dt.date(2025, 1, 1), dt.date(2025, 1, 3)
+    fund = make_security()
+    stock = make_security(security_type="equity", isin="INE000A01001", symbol="TEST")
+    make_transaction(investor=investor, security=fund, date=start)
+    make_transaction(investor=investor, security=stock, date=start)
+    make_transaction(
+        investor=investor, security=stock, date=end, transaction_type="sell", nav_or_price=17
+    )
+    NAVHistory.objects.bulk_create(
+        [
+            NAVHistory(security=fund, date=start, nav=10),
+            NAVHistory(security=fund, date=end, nav=Decimal("10.01")),
+            NAVHistory(security=stock, date=start, nav=16),
+        ]
+    )
+    InvestorValue.objects.create(investor=investor, date=start, value_inr=2600, invested_inr=2000)
+    base = f"/api/investors/{investor.id}"
+    dates = {"from": start, "to": end, "granularity": "daily"}
+
+    for asset, security, expected_history, expected_total, expected_count in (
+        ("mf", fund, [1000, 1000, 1001], 1001, 1),
+        ("stocks", stock, [1600, 1600, 0], 0, 0),
+    ):
+        trend = client.get(f"{base}/value-series", {**dates, "asset": asset}).json()["points"]
+        assert [Decimal(point["value_inr"]) for point in trend] == expected_history
+        summary = client.get(f"{base}/summary", {"as_of": end, "asset": asset}).json()
+        assert Decimal(summary["total_inr"]) == expected_total
+        assert summary["holdings_count"] == expected_count
+        if asset == "mf":
+            assert summary["xirr"] == pytest.approx((1001 / 1000) ** (365 / 2) - 1)
+        txns = client.get(f"{base}/transactions", {"asset": asset}).json()
+        assert {t["security_id"] for t in txns} == {security.id}
+
+    both = client.get(f"{base}/value-series", dates).json()["points"]
+    assert [Decimal(point["value_inr"]) for point in both] == [2600]
 
 
 def test_create_and_retrieve_investor(client):

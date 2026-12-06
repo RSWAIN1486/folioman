@@ -5279,6 +5279,26 @@
               ],
               "title": "As Of"
             }
+          },
+          {
+            "in": "query",
+            "name": "asset",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "mf",
+                    "stocks"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Asset"
+            }
           }
         ],
         "responses": {
@@ -5310,6 +5330,26 @@
             "schema": {
               "title": "Investor Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "asset",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "mf",
+                    "stocks"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Asset"
             }
           }
         ],
@@ -5470,6 +5510,26 @@
               ],
               "title": "Granularity",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "asset",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "mf",
+                    "stocks"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Asset"
             }
           }
         ],

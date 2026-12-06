@@ -1,5 +1,10 @@
 # Dashboard returns
 
+Use **Both**, **Mutual funds**, or **Stocks** at the top of the dashboard to
+switch the value chart, returns, allocation, and holdings together. **Both**
+shows the full portfolio, including any other asset classes. The filtered chart
+includes historical positions that have since been sold.
+
 **Reset zoom**, below the chart's slider, restores the selected time range and
 rescales the Y-axis. On charts without a time-range preset, it restores the full
 history.

@@ -24,6 +24,8 @@ import {
 
 export type { RangeKey }
 
+export type DashboardAsset = 'both' | 'mf' | 'stocks'
+
 export type ReturnWindowKey =
   | '1D'
   | '1W'
@@ -98,7 +100,9 @@ function _addMonths(iso: string, months: number): string {
   const day = d.getUTCDate()
   const targetMonth = month + months
   const firstOfTarget = new Date(Date.UTC(year, targetMonth, 1))
-  const lastDay = new Date(Date.UTC(firstOfTarget.getUTCFullYear(), firstOfTarget.getUTCMonth() + 1, 0))
+  const lastDay = new Date(
+    Date.UTC(firstOfTarget.getUTCFullYear(), firstOfTarget.getUTCMonth() + 1, 0),
+  )
   firstOfTarget.setUTCDate(Math.min(day, lastDay.getUTCDate()))
   return _toIsoDate(firstOfTarget)
 }
@@ -108,7 +112,9 @@ function _addYears(iso: string, years: number): string {
 }
 
 function _daysBetween(startIso: string, endIso: string): number {
-  return Math.round((_parseIsoDate(endIso).getTime() - _parseIsoDate(startIso).getTime()) / 86400000)
+  return Math.round(
+    (_parseIsoDate(endIso).getTime() - _parseIsoDate(startIso).getTime()) / 86400000,
+  )
 }
 
 function _shiftReturnWindow(endIso: string, window: ReturnWindowKey): string {
@@ -150,7 +156,11 @@ function _signedFlow(txn: DashboardTransaction): SignedFlow | null {
   return null
 }
 
-function _signedFlows(transactions: DashboardTransaction[], fromDate: string, toDate: string): SignedFlow[] {
+function _signedFlows(
+  transactions: DashboardTransaction[],
+  fromDate: string,
+  toDate: string,
+): SignedFlow[] {
   return transactions
     .filter((txn) => txn.date > fromDate && txn.date <= toDate)
     .flatMap<SignedFlow>((txn) => {
@@ -192,15 +202,20 @@ function _npvDerivative(rate: number, flows: CashFlow[]): number {
   }, 0)
 }
 
-function _bisectXirr(flows: CashFlow[], tolerance: number, low = -0.999999, high = 100): number | null {
+function _bisectXirr(
+  flows: CashFlow[],
+  tolerance: number,
+  low = -0.999999,
+  high = 100,
+): number | null {
   let fLow = _npv(low, flows)
   let fHigh = _npv(high, flows)
-  if ((fLow > 0) === (fHigh > 0)) return null
+  if (fLow > 0 === fHigh > 0) return null
   for (let i = 0; i < 200; i += 1) {
     const mid = (low + high) / 2
     const fMid = _npv(mid, flows)
     if (Math.abs(fMid) < tolerance || (high - low) / 2 < tolerance) return mid
-    if ((fMid > 0) === (fLow > 0)) {
+    if (fMid > 0 === fLow > 0) {
       low = mid
       fLow = fMid
     } else {
@@ -392,11 +407,13 @@ function toSlices(
 /**
  * Live per-investor dashboard data. Pulls the headline summary
  * (`GET /investors/{id}/summary`) and the net-worth series
- * (`GET /investors/{id}/value-series`); the range toggle re-fetches the series.
+ * (`GET /investors/{id}/value-series`). Asset changes reload both; time ranges
+ * window the loaded series.
  * Per-holding integrity is joined from `useIntegrity`. Fails soft to zeros so the
  * shell still renders if a request errors (e.g. no backend in dev).
  */
 export function useDashboard(investorId: Ref<number>) {
+  const asset = ref<DashboardAsset>('both')
   const summaryData = ref<Schemas['InvestorSummaryOut'] | null>(null)
   const series = ref<Schemas['ValueSeriesPoint'][]>([])
   const transactions = ref<DashboardTransaction[]>([])
@@ -411,6 +428,8 @@ export function useDashboard(investorId: Ref<number>) {
   const valuationReady = computed(() => valuationStatus.value === 'ready')
   const ui = useUiStore()
   let pollTimer: ReturnType<typeof setInterval> | null = null
+  let scopeVersion = 0
+  const assetQuery = () => (asset.value === 'both' ? {} : { asset: asset.value })
 
   // Per-holding integrity is read from the shared integrity store, so an
   // acknowledge on the Integrity page reflects here without a refetch.
@@ -420,13 +439,25 @@ export function useDashboard(investorId: Ref<number>) {
     for (const row of integrityStore.rowsFor(investorId.value)) map.set(row.securityId, row.status)
     return map
   })
-  const rollup = computed(() => integrityStore.rollupFor(investorId.value))
+  const rollup = computed(() =>
+    integrityStore.rollupFor(investorId.value, (row) => {
+      switch (asset.value) {
+        case 'mf':
+          return row.securityType === 'mf'
+        case 'stocks':
+          return row.securityType === 'equity' || row.securityType === 'foreign_equity'
+        default:
+          return true
+      }
+    }),
+  )
 
   async function loadSummary(): Promise<void> {
+    const version = scopeVersion
     const { data } = await api.GET('/api/investors/{investor_id}/summary', {
-      params: { path: { investor_id: investorId.value } },
+      params: { path: { investor_id: investorId.value }, query: assetQuery() },
     })
-    summaryData.value = data ?? null
+    if (version === scopeVersion) summaryData.value = data ?? null
   }
 
   // One fetch of the WHOLE trend at daily granularity. The range buttons + the
@@ -434,29 +465,33 @@ export function useDashboard(investorId: Ref<number>) {
   // full history and switching ranges needs no network. The chart down-samples
   // (LTTB) for render: a smoothed overview when zoomed out, finer detail on zoom in.
   async function loadSeries(): Promise<void> {
+    const version = scopeVersion
     const { data } = await api.GET('/api/investors/{investor_id}/value-series', {
       params: {
         path: { investor_id: investorId.value },
-        query: { from: RANGES.All.from(), granularity: 'daily' },
+        query: { from: RANGES.All.from(), granularity: 'daily', ...assetQuery() },
       },
     })
-    series.value = data?.points ?? []
+    if (version === scopeVersion) series.value = data?.points ?? []
   }
 
   async function loadTransactions(): Promise<void> {
+    const version = scopeVersion
     transactionsLoaded.value = false
     const { data } = await api.GET('/api/investors/{investor_id}/transactions', {
-      params: { path: { investor_id: investorId.value } },
+      params: { path: { investor_id: investorId.value }, query: assetQuery() },
     })
+    if (version !== scopeVersion) return
     transactions.value = data ?? []
     transactionsLoaded.value = !!data
   }
 
   async function loadStatus(): Promise<void> {
+    const version = scopeVersion
     const { data } = await api.GET('/api/investors/{investor_id}/valuation-status', {
       params: { path: { investor_id: investorId.value } },
     })
-    valuationStatus.value = data?.status ?? 'ready'
+    if (version === scopeVersion) valuationStatus.value = data?.status ?? 'ready'
   }
 
   function stopPolling(): void {
@@ -470,10 +505,12 @@ export function useDashboard(investorId: Ref<number>) {
   // the (now precise) series + headline and toast the user.
   function startPolling(): void {
     stopPolling()
+    const version = scopeVersion
     let ticks = 0
     pollTimer = setInterval(async () => {
       ticks += 1
       await loadStatus()
+      if (version !== scopeVersion) return
       if (valuationReady.value) {
         stopPolling()
         await Promise.all([loadSummary(), loadSeries()])
@@ -485,6 +522,7 @@ export function useDashboard(investorId: Ref<number>) {
   }
 
   async function loadAll(): Promise<void> {
+    const version = scopeVersion
     loading.value = true
     stopPolling()
     try {
@@ -496,8 +534,9 @@ export function useDashboard(investorId: Ref<number>) {
         integrityStore.load(investorId.value),
       ])
     } finally {
-      loading.value = false
+      if (version === scopeVersion) loading.value = false
     }
+    if (version !== scopeVersion) return
     if (!valuationReady.value) startPolling()
   }
 
@@ -566,7 +605,17 @@ export function useDashboard(investorId: Ref<number>) {
       : { from: RANGES[range.value].from(), to: new Date().toISOString().slice(0, 10) },
   )
 
-  watch(investorId, () => void loadAll(), { immediate: true })
+  watch(
+    [investorId, asset],
+    () => {
+      scopeVersion += 1
+      summaryData.value = null
+      series.value = []
+      transactions.value = []
+      void loadAll()
+    },
+    { immediate: true, flush: 'sync' },
+  )
   if (getCurrentScope()) onScopeDispose(stopPolling)
 
   // The net-worth line; trim the leading all-zero stretch before the first holding.
@@ -720,7 +769,10 @@ export function useDashboard(investorId: Ref<number>) {
 
     const netWorth = num(s.total_inr)
     // Invested = FIFO cost basis of held units, from the latest series point.
-    const invested = valueSeries.value.at(-1)?.invested ?? 0
+    const invested =
+      asset.value === 'both'
+        ? (valueSeries.value.at(-1)?.invested ?? 0)
+        : (s.holdings ?? []).reduce((total, holding) => total + num(holding.invested_inr), 0)
     const totalReturnAmount = netWorth - invested
     const totalReturnPercent = invested > 0 ? (totalReturnAmount / invested) * 100 : 0
 
@@ -873,6 +925,7 @@ export function useDashboard(investorId: Ref<number>) {
   })
 
   return {
+    asset,
     summary,
     rollup,
     loading,

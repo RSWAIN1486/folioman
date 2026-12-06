@@ -23,7 +23,12 @@ export interface CanonicalField {
 // required (see `mappingErrors`), but none individually. `security_type`,
 // `folio_number`, and `broker` are per-import constants, not mapped columns.
 export const CANONICAL_FIELDS: CanonicalField[] = [
-  { key: 'date', label: 'Date', required: true, aliases: ['date', 'tradedate', 'transactiondate'] },
+  {
+    key: 'date',
+    label: 'Date',
+    required: true,
+    aliases: ['date', 'tradedate', 'transactiondate', 'executiondateandtime'],
+  },
   {
     key: 'transaction_type',
     label: 'Type (buy/sell)',
@@ -53,7 +58,7 @@ export const CANONICAL_FIELDS: CanonicalField[] = [
     key: 'name',
     label: 'Security name',
     required: false,
-    aliases: ['name', 'securityname', 'scripname', 'company', 'instrument'],
+    aliases: ['name', 'securityname', 'scripname', 'stockname', 'company', 'instrument'],
   },
   {
     key: 'amount',
@@ -74,7 +79,7 @@ export const CANONICAL_FIELDS: CanonicalField[] = [
     key: 'source_ref',
     label: 'Trade ID',
     required: false,
-    aliases: ['sourceref', 'tradeid', 'orderid', 'ref'],
+    aliases: ['sourceref', 'tradeid', 'orderid', 'exchangeorderid', 'ref'],
   },
 ]
 
@@ -107,6 +112,67 @@ const IDENTITY_KEYS = ['name', 'symbol', 'isin']
 /** Normalize a header for fuzzy matching: lowercase, drop non-alphanumerics. */
 function normalizeHeader(header: string): string {
   return header.toLowerCase().replace(/[^a-z0-9]/g, '')
+}
+
+const GROWW_COLUMNS = {
+  status: 'Order status',
+  time: 'Execution date and time',
+  quantity: 'Quantity',
+  value: 'Value',
+  order: 'Exchange Order Id',
+  exchange: 'Exchange',
+  type: 'Type',
+  symbol: 'Symbol',
+  isin: 'ISIN',
+}
+
+export function isGrowwOrderHistory(headers: string[]): boolean {
+  return Object.values(GROWW_COLUMNS).every((column) => headers.includes(column))
+}
+
+function growwExecutionTime(value: string): string | null {
+  const match =
+    /^(\d{2})-(\d{2})-(\d{4})\s+(0[1-9]|1[0-2]):([0-5]\d)(?::([0-5]\d))?\s+(AM|PM)$/i.exec(value)
+  if (!match) return null
+  const [, day, month, year, hour, minute, second = '00', period] = match
+  const date = `${year}-${month}-${day}`
+  const parsed = new Date(`${date}T00:00:00Z`)
+  if (!Number.isFinite(parsed.getTime()) || !parsed.toISOString().startsWith(date)) return null
+  const hours = String((Number(hour) % 12) + (period.toUpperCase() === 'PM' ? 12 : 0)).padStart(
+    2,
+    '0',
+  )
+  return `${date}T${hours}:${minute}:${second}`
+}
+
+export function prepareGrowwOrders(rows: Record<string, string>[]): Record<string, string>[] {
+  const trades: Record<string, string>[] = []
+  for (const [index, row] of rows.entries()) {
+    if (row[GROWW_COLUMNS.status]?.toLowerCase() !== 'executed') continue
+    const time = growwExecutionTime(row[GROWW_COLUMNS.time] ?? '')
+    const quantity = Number(row[GROWW_COLUMNS.quantity])
+    const value = Number(row[GROWW_COLUMNS.value])
+    const order = row[GROWW_COLUMNS.order]
+    const exchange = row[GROWW_COLUMNS.exchange]
+    if (
+      !time ||
+      !order ||
+      !exchange ||
+      !Number.isInteger(quantity) ||
+      quantity <= 0 ||
+      !Number.isFinite(value) ||
+      value <= 0
+    ) {
+      throw new Error(`Groww order row ${index + 1} has missing or invalid execution details.`)
+    }
+    trades.push({
+      ...row,
+      [GROWW_COLUMNS.time]: time,
+      [GROWW_COLUMNS.order]: `${exchange}:${order}`,
+      Price: (value / quantity).toFixed(6),
+    })
+  }
+  return trades
 }
 
 /**
@@ -221,6 +287,8 @@ export function mapCanonicalRows(
         cell = normalizeDecimalCell(cell)
       } else if (cell && field.key === 'transaction_type') {
         cell = normalizeTransactionType(cell)
+      } else if (field.key === 'date' && header === GROWW_COLUMNS.time) {
+        cell = cell.split('T')[0]
       }
       row[field.key] = cell
     }

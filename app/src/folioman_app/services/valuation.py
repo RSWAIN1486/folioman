@@ -180,7 +180,9 @@ def _current_positions(investor: Investor):
             yield security, units, as_of, source
 
 
-def _value_investors(investors: list[Investor], as_of: date):
+def _value_investors(
+    investors: list[Investor], as_of: date, security_types: frozenset[str] | None = None
+):
     """Value the latest holding snapshot per (investor, security) across the set.
 
     Returns the core valuation plus a map from core Security →
@@ -194,6 +196,8 @@ def _value_investors(investors: list[Investor], as_of: date):
 
     for investor in investors:
         for django_security, units, snapshot_date, source in _current_positions(investor):
+            if security_types is not None and django_security.security_type not in security_types:
+                continue
             core_security = to_core_security(django_security)
             core_holdings.append(
                 CoreHolding(
@@ -318,7 +322,9 @@ def _security_cashflows(txn_keys: dict) -> dict[int, list[tuple[date, Decimal]]]
     return by_sec
 
 
-def _holding_extras(investors: list[Investor], as_of: date) -> dict[int, dict]:
+def _holding_extras(
+    investors: list[Investor], as_of: date, security_types: frozenset[str] | None = None
+) -> dict[int, dict]:
     """Per-security cost basis, intraday day-change, and per-fund XIRR.
 
     - ``invested_inr``: FIFO cost basis of the units still held (ledger), or the
@@ -335,7 +341,7 @@ def _holding_extras(investors: list[Investor], as_of: date) -> dict[int, dict]:
 
     Returns ``{security_id: {invested_inr, day_change_inr, day_change_pct, xirr}}``.
     """
-    txn_keys, hold_keys = _ledger_index(investors)
+    txn_keys, hold_keys = _ledger_index(investors, security_types)
     positions = _positions_asof(txn_keys, hold_keys, as_of, _merged_reductions(investors))
     nav_idx = _nav_index(positions.keys(), as_of)
     cash_by_sec = _security_cashflows(txn_keys)
@@ -507,7 +513,9 @@ def _holding_counts_by_investor(investors: list[Investor]) -> dict[int, int]:
 _NAV_STALE_GRACE_TRADING_DAYS = 1
 
 
-def _book_navs_as_of(investors: list[Investor], as_of: date) -> date | None:
+def _book_navs_as_of(
+    investors: list[Investor], as_of: date, security_types: frozenset[str] | None = None
+) -> date | None:
     """Freshest NAV date on/before ``as_of`` among securities these investors hold or
     have transacted — how recently the price feed actually ran for the book. ``None``
     when nothing priceable has a NAV yet (a fresh import — that's V1's *unpriced* case,
@@ -518,9 +526,10 @@ def _book_navs_as_of(investors: list[Investor], as_of: date) -> date | None:
     ) | set(Holding.objects.filter(investor__in=investors).values_list("security_id", flat=True))
     if not sec_ids:
         return None
-    return NAVHistory.objects.filter(security_id__in=sec_ids, date__lte=as_of).aggregate(
-        m=Max("date")
-    )["m"]
+    navs = NAVHistory.objects.filter(security_id__in=sec_ids, date__lte=as_of)
+    if security_types is not None:
+        navs = navs.filter(security__security_type__in=security_types)
+    return navs.aggregate(m=Max("date"))["m"]
 
 
 def _navs_stale(navs_as_of: date | None, as_of: date) -> bool:
@@ -593,13 +602,15 @@ def build_roster_summary(investors: list[Investor], family_count: int, as_of: da
     }
 
 
-def build_investor_summary(investor: Investor, as_of: date) -> dict:
+def build_investor_summary(
+    investor: Investor, as_of: date, security_types: frozenset[str] | None = None
+) -> dict:
     """Per-investor headline numbers for the roster: current INR value, the
     tax-ready vs total-holdings split, items needing attention, and the most
     recent successful import date.
     """
-    valuation, meta_by_security = _value_investors([investor], as_of)
-    extras = _holding_extras([investor], as_of)
+    valuation, meta_by_security = _value_investors([investor], as_of, security_types)
+    extras = _holding_extras([investor], as_of, security_types)
     rollup = _rollup(valuation, meta_by_security, extras)
 
     # Held mutual funds we *couldn't* price (no NAV) — the genuine, fixable gap that
@@ -614,7 +625,10 @@ def build_investor_summary(investor: Investor, as_of: date) -> dict:
         if meta_by_security.get(row.security, (None,) * 5)[2] == SecurityType.MF.value
     )
 
-    statuses = list(investor.integrity_statuses.values_list("status", "tax_safe"))
+    integrity = investor.integrity_statuses.all()
+    if security_types is not None:
+        integrity = integrity.filter(security__security_type__in=security_types)
+    statuses = list(integrity.values_list("status", "tax_safe"))
     # Integrity is tracked per (security, folio) — the FIFO / cost-basis unit (the
     # same fund in two folios reconciles separately; see fifo.build_sell_disposals).
     # So the tax-ready *fraction* must use this per-(security, folio) count as its
@@ -649,7 +663,7 @@ def build_investor_summary(investor: Investor, as_of: date) -> dict:
     total_inr = rollup["total_inr"]
     summary_as_of = as_of
     is_provisional = False
-    if total_inr == _ZERO and rollup["holdings_count"] > 0:
+    if security_types is None and total_inr == _ZERO and rollup["holdings_count"] > 0:
         last_known = (
             InvestorValue.objects.filter(investor=investor, date__lte=as_of)
             .order_by("-date")
@@ -660,7 +674,7 @@ def build_investor_summary(investor: Investor, as_of: date) -> dict:
             summary_as_of = last_known.date
             is_provisional = True
 
-    navs_as_of = _book_navs_as_of([investor], as_of)
+    navs_as_of = _book_navs_as_of([investor], as_of, security_types)
     return {
         "investor_id": investor.id,
         "as_of": summary_as_of,
@@ -677,7 +691,7 @@ def build_investor_summary(investor: Investor, as_of: date) -> dict:
         "unpriced_fund_count": unpriced_fund_count,
         "last_import_at": last_import_at,
         "day_change_inr": _day_change_total(extras),
-        "xirr": compute_portfolio_xirr([investor], as_of),
+        "xirr": compute_portfolio_xirr([investor], as_of, security_types),
         "asset_mix": rollup["asset_mix"],
         "amc_mix": rollup["amc_mix"],
         "category_mix": rollup["category_mix"],
@@ -1091,7 +1105,7 @@ def _txn_cash(txn) -> Decimal:
     return txn.units * txn.nav_or_price
 
 
-def _ledger_index(investors: list[Investor]):
+def _ledger_index(investors: list[Investor], security_types: frozenset[str] | None = None):
     """Load every investor's ledger + snapshots once, grouped by (security, folio).
 
     Returns ``(txn_keys, hold_keys)``. Transactions are pre-converted to core
@@ -1122,7 +1136,9 @@ def _ledger_index(investors: list[Investor]):
         folio_by_num = {f.number: f.id for f in investor.folios.all()}
         for core in projected_transactions(investor):
             security = sec_by_key.get(security_key(core.security))
-            if security is None:
+            if security is None or (
+                security_types is not None and security.security_type not in security_types
+            ):
                 continue  # projected key with no Django security (defensive)
             key = (security.id, folio_by_num.get(core.folio_number or ""))
             rec = txn_keys.setdefault(key, {"security": security, "core": [], "cash": []})
@@ -1131,6 +1147,8 @@ def _ledger_index(investors: list[Investor]):
     hold_keys: dict[tuple[int, int | None], dict] = {}
     for investor in investors:
         for holding in investor.holdings.select_related("security", "folio"):
+            if security_types is not None and holding.security.security_type not in security_types:
+                continue
             key = (holding.security_id, holding.folio_id)
             rec = hold_keys.setdefault(key, {"security": holding.security, "rows": []})
             rec["rows"].append(holding)
@@ -1259,8 +1277,19 @@ def _sample_dates(from_: date, to: date, granularity: str) -> list[date]:
     return out
 
 
-def _value_series(investors: list[Investor], from_: date, to: date, granularity: str) -> list[dict]:
-    txn_keys, _hold_keys = _ledger_index(investors)
+def _value_series(
+    investors: list[Investor],
+    from_: date,
+    to: date,
+    granularity: str,
+    security_types: frozenset[str] | None = None,
+) -> list[dict]:
+    txn_keys, _hold_keys = _ledger_index(investors, security_types)
+    if security_types is not None:
+        earliest = min((day for rec in txn_keys.values() for day, _ in rec["core"]), default=None)
+        if earliest is None or earliest > to:
+            return []
+        from_ = max(from_, earliest)
     sec_ids = {k[0] for k in txn_keys}
     nav_idx = _nav_index(sec_ids, to)
 
@@ -1410,10 +1439,16 @@ def build_family_valuation_status(family: Family) -> dict:
 
 
 def value_series(
-    investor: Investor, *, from_: date, to: date, granularity: str = "monthly"
+    investor: Investor,
+    *,
+    from_: date,
+    to: date,
+    granularity: str = "monthly",
+    security_types: frozenset[str] | None = None,
 ) -> list[dict]:
-    """Per-investor net-worth time series from the persisted day-wise valuation:
-    ``[{date, value_inr, invested_inr, stale}]`` (computed by the scheduler)."""
+    """Use cached totals for the whole portfolio and replay the ledger for a slice."""
+    if security_types is not None:
+        return _value_series([investor], from_, to, granularity, security_types)
     return _series_from_stored([investor.id], from_, to, granularity)
 
 
@@ -1426,7 +1461,9 @@ def family_value_series(
     return _series_from_stored(member_ids, from_, to, granularity)
 
 
-def compute_portfolio_xirr(investors: list[Investor], as_of: date) -> float | None:
+def compute_portfolio_xirr(
+    investors: list[Investor], as_of: date, security_types: frozenset[str] | None = None
+) -> float | None:
     """Annualized XIRR over the whole ledger's cashflows + terminal ledger value.
 
     Cashflows are every ledger transaction (buys/transfers-in invest capital,
@@ -1438,7 +1475,7 @@ def compute_portfolio_xirr(investors: list[Investor], as_of: date) -> float | No
     Returns the rate as a fraction (``0.1849`` = 18.49%) or ``None`` when there's
     nothing to solve.
     """
-    txn_keys, _hold_keys = _ledger_index(investors)
+    txn_keys, _hold_keys = _ledger_index(investors, security_types)
     flows: list[tuple[date, Decimal]] = []
     for rec in txn_keys.values():
         for txn_date, ttype, cash in rec["cash"]:

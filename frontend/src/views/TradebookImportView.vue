@@ -17,9 +17,11 @@ import {
   CANONICAL_COLUMNS,
   CANONICAL_FIELDS,
   autoDetectMapping,
+  isGrowwOrderHistory,
   isValidDematNumber,
   mapCanonicalRows,
   mappingErrors,
+  prepareGrowwOrders,
   stampImportConstants,
   type Mapping,
 } from '@/utils/tradebook'
@@ -57,7 +59,13 @@ interface LoadedFile {
 }
 const loadedFiles = ref<LoadedFile[]>([])
 const headers = ref<string[]>([])
-const fileRows = computed(() => loadedFiles.value.flatMap((f) => f.rows))
+const isGroww = computed(() => isGrowwOrderHistory(headers.value))
+const fileRows = computed(() => {
+  const rows = loadedFiles.value.flatMap((f) => f.rows)
+  return isGroww.value
+    ? rows.sort((a, b) => a['Execution date and time'].localeCompare(b['Execution date and time']))
+    : rows
+})
 
 // A tradebook is small (a few thousand rows); anything past this is almost
 // certainly the wrong file, and parsing it on the main thread would freeze the UI.
@@ -82,8 +90,19 @@ async function addFiles(picked: File[]): Promise<void> {
       let parsed
       try {
         parsed = await parseTabularFile(f)
-      } catch {
-        errorMessage.value = `${f.name}: couldn’t read it — CSV or XLSX only.`
+        if (isGrowwOrderHistory(parsed.headers)) {
+          parsed.rows = prepareGrowwOrders(parsed.rows)
+          if (!parsed.headers.includes('Price')) parsed.headers.push('Price')
+          if (!parsed.rows.length) {
+            errorMessage.value = `${f.name}: no executed orders found.`
+            continue
+          }
+        }
+      } catch (err) {
+        errorMessage.value =
+          err instanceof Error && err.message.startsWith('Groww order row')
+            ? `${f.name}: ${err.message}`
+            : `${f.name}: couldn’t read it — CSV or XLSX only.`
         continue
       }
       if (loadedFiles.value.length === 0) {
@@ -133,6 +152,11 @@ const canParse = computed(
 // the choice isn't missed), then column mapping.
 function toAccount(): void {
   mapping.value = autoDetectMapping(headers.value)
+  deliveryConfirmed.value = false
+  if (isGroww.value && !typedBroker.value) typedBroker.value = 'Groww'
+  demat.value = []
+  selectedFolioId.value = null
+  folioMode.value = 'manual'
   void loadFolios()
   step.value = 'account'
 }
@@ -151,29 +175,25 @@ const headerOptions = computed(() => [
 const demat = ref<Schemas['FolioOut'][]>([])
 const folioMode = ref<'existing' | 'manual'>('manual')
 const selectedFolioId = ref<number | null>(null)
-// Demat identity is captured as DP ID + Client ID (the two values every statement
-// shows), not the opaque combined id — terminology varies ("BO ID" means the
-// combined on CDSL but the client part on a Zerodha console). We join them into the
-// canonical id the eCAS folio also uses, so they match.
-const typedDpId = ref('')
-const typedClientId = ref('')
+const typedDemat = ref('')
 const typedBroker = ref('')
-const manualDemat = computed(() =>
-  (typedDpId.value.trim() + typedClientId.value.trim()).toUpperCase(),
-)
+const deliveryConfirmed = ref(false)
+const manualDemat = computed(() => typedDemat.value.replace(/\s+/g, '').toUpperCase())
 
 async function loadFolios(): Promise<void> {
-  if (investorId.value == null) return
+  const id = investorId.value
+  if (id == null) return
   const res = await api.GET('/api/investors/{investor_id}/folios', {
-    params: { path: { investor_id: investorId.value } },
+    params: { path: { investor_id: id } },
   })
+  if (investorId.value !== id || step.value !== 'account') return
   demat.value = (res.data ?? []).filter((f) => f.folio_type === 'demat')
-  if (demat.value.length > 0) {
-    folioMode.value = 'existing'
-    selectedFolioId.value = demat.value[0].id
-  } else {
-    folioMode.value = 'manual'
-  }
+  if (typedDemat.value) return
+  const candidates = isGroww.value
+    ? demat.value.filter((f) => /groww|nextbillion/i.test(f.broker ?? ''))
+    : demat.value
+  selectedFolioId.value = candidates.length === 1 ? candidates[0].id : null
+  folioMode.value = candidates.length ? 'existing' : 'manual'
 }
 const folioOptions = computed(() =>
   demat.value.map((f) => ({
@@ -190,20 +210,13 @@ const account = computed<{ folioNumber: string; broker: string }>(() => {
   return { folioNumber: manualDemat.value, broker: typedBroker.value.trim() }
 })
 
-// A typed number gets a soft format warning; an existing folio is always valid.
-const dematWarning = computed(() => {
-  if (folioMode.value !== 'manual') return ''
-  const n = account.value.folioNumber
-  if (!n) return ''
-  return isValidDematNumber(n)
-    ? ''
-    : 'This doesn’t look like a demat account number (16-digit CDSL, or NSDL “IN” + 14 digits). Double-check it.'
-})
-
 const accountErrors = computed(() => {
   const errs: string[] = []
-  if (!account.value.folioNumber)
+  if (!account.value.folioNumber) {
     errs.push('Choose or enter the demat account this tradebook is for.')
+  } else if (folioMode.value === 'manual' && !isValidDematNumber(account.value.folioNumber)) {
+    errs.push('Enter a 16-digit CDSL BO ID or an NSDL account number (IN followed by 14 digits).')
+  }
   if (folioMode.value === 'manual' && account.value.folioNumber && !account.value.broker) {
     errs.push('Enter the broker name for this account.')
   }
@@ -226,6 +239,9 @@ const previewRows = computed(() =>
 )
 // Total importable rows, gated like the preview (hidden until blocking errors clear).
 const rowCount = computed(() => (blockingErrors.value.length > 0 ? 0 : mappedRows.value.length))
+const canImport = computed(
+  () => rowCount.value > 0 && (!isGroww.value || deliveryConfirmed.value) && !readOnly.value,
+)
 
 // --- step 3: import + result ------------------------------------------------
 const job = ref<ImportJobOut | null>(null)
@@ -284,7 +300,7 @@ const mismatchRows = computed(() => integrityRows.value.filter((r) => r.status =
 const anchorRows = computed(() => integrityRows.value.filter((r) => r.units_from_holdings != null))
 
 async function runImport(): Promise<void> {
-  if (investorId.value == null || blockingErrors.value.length > 0 || busy.value) return
+  if (investorId.value == null || !canImport.value || busy.value) return
   busy.value = true
   errorMessage.value = ''
   try {
@@ -315,6 +331,9 @@ function reset(): void {
   job.value = null
   integrityRows.value = []
   errorMessage.value = ''
+  typedDemat.value = ''
+  typedBroker.value = ''
+  deliveryConfirmed.value = false
 }
 
 function goToDashboard(): void {
@@ -326,6 +345,8 @@ function goToDashboard(): void {
 // Re-parse if the investor changes after a file is loaded (account list differs).
 watch(investorId, () => {
   if (step.value !== 'pick') reset()
+  typedDemat.value = ''
+  typedBroker.value = ''
 })
 </script>
 
@@ -452,43 +473,30 @@ watch(investorId, () => {
           aria-label="Choose a demat account"
         />
         <label class="radio">
-          <input v-model="folioMode" type="radio" value="manual" /> Enter the DP ID + Client ID
+          <input v-model="folioMode" type="radio" value="manual" /> Enter the demat account number
         </label>
       </fieldset>
       <template v-if="folioMode === 'manual'">
-        <div class="demat-id-row">
-          <label class="field">
-            <span class="field-label">DP ID</span>
-            <input
-              v-model="typedDpId"
-              type="text"
-              class="text-input"
-              inputmode="text"
-              placeholder="e.g. 12081600 (or IN303…)"
-            />
-          </label>
-          <label class="field">
-            <span class="field-label">Client ID</span>
-            <input
-              v-model="typedClientId"
-              type="text"
-              class="text-input"
-              inputmode="numeric"
-              placeholder="e.g. 14771491"
-            />
-          </label>
-        </div>
-        <p class="muted small">
-          On a Zerodha/CDSL console the Client ID is shown as “BO ID”; on NSDL it’s the Client ID.
-          <template v-if="manualDemat"
-            >Demat ID: <code>{{ manualDemat }}</code></template
-          >
+        <label class="field">
+          <span class="field-label">Demat account number (BO ID)</span>
+          <input
+            v-model="typedDemat"
+            type="text"
+            class="text-input"
+            autocomplete="off"
+            placeholder="16 digits for CDSL, or IN + 14 digits for NSDL"
+          />
+        </label>
+        <p v-if="isGroww" class="muted small">
+          In Groww, open Profile → Account Details and paste the full 16-digit BO ID.
+        </p>
+        <p v-else class="muted small">
+          If your broker shows separate IDs, paste the DP ID followed by the Client ID.
         </p>
         <label class="field">
           <span class="field-label">Broker</span>
           <input v-model="typedBroker" type="text" class="text-input" placeholder="e.g. Zerodha" />
         </label>
-        <Message v-if="dematWarning" severity="warn" :closable="false">{{ dematWarning }}</Message>
       </template>
 
       <Message v-if="accountErrors.length" severity="warn" :closable="false">
@@ -512,6 +520,10 @@ watch(investorId, () => {
     <!-- Step 3: map columns -->
     <div v-else-if="step === 'map'" class="card">
       <h2 class="step-title">Map your columns</h2>
+      <Message v-if="isGroww" severity="info" :closable="false">
+        Groww order history detected. We use executed orders and calculate average price from trade
+        value and quantity. This export doesn’t identify delivery trades or list charges.
+      </Message>
       <p class="muted small">
         We matched what we could — fix anything that’s off. Required fields are marked
         <span class="req">*</span>.
@@ -557,6 +569,11 @@ watch(investorId, () => {
         </p>
       </template>
 
+      <label v-if="isGroww" class="radio">
+        <input v-model="deliveryConfirmed" type="checkbox" />
+        I confirm these executed orders are delivery trades.
+      </label>
+
       <Message v-if="errorMessage" severity="error" :closable="false">{{ errorMessage }}</Message>
 
       <div class="actions">
@@ -571,7 +588,7 @@ watch(investorId, () => {
           label="Import"
           icon="pi pi-upload"
           :loading="busy"
-          :disabled="blockingErrors.length > 0 || readOnly"
+          :disabled="!canImport"
           @click="runImport"
         />
       </div>
@@ -756,16 +773,6 @@ watch(investorId, () => {
   margin: 0;
   padding: 0;
   border: 0;
-  min-width: 0;
-}
-/* DP ID + Client ID side by side; stack on a narrow viewport. */
-.demat-id-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--fm-space-3);
-}
-.demat-id-row .field {
-  flex: 1 1 10rem;
   min-width: 0;
 }
 .demat-modes > legend {

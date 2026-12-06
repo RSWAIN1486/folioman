@@ -88,8 +88,12 @@ export const useIntegrityStore = defineStore('integrity', () => {
     return byInvestor.value[investorId] ?? []
   }
 
-  function rollupFor(investorId: number): IntegrityRollup {
-    const rows = rowsFor(investorId)
+  function rollupFor(
+    investorId: number,
+    include?: (row: IntegrityRow) => boolean,
+  ): IntegrityRollup {
+    const allRows = rowsFor(investorId)
+    const rows = include ? allRows.filter(include) : allRows
     const rollup = rollupIntegrity(rows.map((r) => r.status))
     rollup.needsAttention = rows.filter((r) => rowNeedsAttention(r.status, r.issues)).length
     return rollup

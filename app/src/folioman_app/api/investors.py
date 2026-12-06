@@ -13,6 +13,7 @@ from typing import Literal
 from django.conf import settings
 from django.db import IntegrityError
 from django.shortcuts import get_object_or_404
+from folioman_core.models import SecurityType
 from ninja import Query, Router, Status
 from ninja.errors import HttpError
 from pydantic import ValidationError
@@ -52,6 +53,12 @@ from folioman_app.services.valuation import (
 from folioman_app.tasks.import_csv import create_manual_transaction
 
 router = Router(tags=["investors"])
+
+DashboardAsset = Literal["mf", "stocks"]
+_DASHBOARD_TYPES: dict[DashboardAsset, frozenset[str]] = {
+    "mf": frozenset({SecurityType.MF.value}),
+    "stocks": frozenset({SecurityType.EQUITY.value, SecurityType.FOREIGN_EQUITY.value}),
+}
 
 
 @router.get("/", response=list[InvestorOut])
@@ -128,11 +135,15 @@ def delete_investor(request, investor_id: int):
 
 
 @router.get("/{investor_id}/summary", response=InvestorSummaryOut)
-def investor_summary(request, investor_id: int, as_of: date | None = None):
+def investor_summary(
+    request, investor_id: int, as_of: date | None = None, asset: DashboardAsset | None = None
+):
     """Roster headline numbers: current INR value, tax-ready vs total holdings,
     items needing attention, and the last successful import date."""
     investor = get_owned_investor(request, investor_id)
-    return build_investor_summary(investor, as_of or date.today())
+    return build_investor_summary(
+        investor, as_of or date.today(), _DASHBOARD_TYPES.get(asset) if asset else None
+    )
 
 
 @router.get("/{investor_id}/value-series", response=ValueSeriesOut)
@@ -142,13 +153,20 @@ def investor_value_series(
     from_: date | None = Query(None, alias="from"),
     to: date | None = None,
     granularity: Literal["daily", "weekly", "monthly"] = "monthly",
+    asset: DashboardAsset | None = None,
 ):
     """Net-worth-over-time, reconstructed from the ledger + NAV history. The final
     point matches the point-in-time ``/summary`` value for the same ``to`` date."""
     investor = get_owned_investor(request, investor_id)
     end = to or date.today()
     start = from_ or default_series_start(end)
-    points = value_series(investor, from_=start, to=end, granularity=granularity)
+    points = value_series(
+        investor,
+        from_=start,
+        to=end,
+        granularity=granularity,
+        security_types=_DASHBOARD_TYPES.get(asset) if asset else None,
+    )
     return {
         "investor_id": investor.id,
         "start": start,
@@ -232,9 +250,12 @@ def list_securities(request, investor_id: int):
 
 
 @router.get("/{investor_id}/transactions", response=list[TransactionOut])
-def list_transactions(request, investor_id: int):
+def list_transactions(request, investor_id: int, asset: DashboardAsset | None = None):
     investor = get_owned_investor(request, investor_id)
-    return list(investor.transactions.all())
+    qs = investor.transactions.all()
+    if asset is not None:
+        qs = qs.filter(security__security_type__in=_DASHBOARD_TYPES[asset])
+    return list(qs)
 
 
 @router.post("/{investor_id}/transactions", response={201: TransactionOut})

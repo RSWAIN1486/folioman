@@ -2,11 +2,63 @@ import { describe, expect, it } from 'vitest'
 import {
   autoDetectMapping,
   buildCanonicalRows,
+  isGrowwOrderHistory,
   isValidDematNumber,
   mappingErrors,
   normalizeDecimalCell,
   normalizeTransactionType,
+  prepareGrowwOrders,
 } from './tradebook'
+
+describe('Groww Stocks Order History', () => {
+  const order = {
+    'Stock name': 'Example Ltd',
+    Symbol: 'EXAMPLE',
+    ISIN: 'INE000A01001',
+    Type: 'BUY',
+    Quantity: '3',
+    Value: '100',
+    Exchange: 'NSE',
+    'Exchange Order Id': '000001',
+    'Execution date and time': '23-04-2024 12:05 PM',
+    'Order status': 'Executed',
+  }
+
+  it('maps executed orders with derived price, stable order ID and ISO trade date', () => {
+    expect(isGrowwOrderHistory(Object.keys(order))).toBe(true)
+    const prepared = prepareGrowwOrders([
+      order,
+      { ...order, 'Order status': 'Cancelled', Quantity: '0' },
+    ])
+    const mapping = autoDetectMapping(Object.keys(prepared[0]))
+    expect(mappingErrors(mapping)).toEqual([])
+    expect(prepared).toHaveLength(1)
+    expect(prepared[0]['Execution date and time']).toBe('2024-04-23T12:05:00')
+    expect(
+      buildCanonicalRows(prepared, mapping, {
+        folioNumber: '1200000000000001',
+        broker: 'Groww',
+      })[0],
+    ).toMatchObject({
+      name: 'Example Ltd',
+      date: '2024-04-23',
+      transaction_type: 'buy',
+      units: '3',
+      price: '33.333333',
+      amount: '100',
+      source_ref: 'NSE:000001',
+    })
+  })
+
+  it('rejects malformed executed orders', () => {
+    expect(() =>
+      prepareGrowwOrders([{ ...order, 'Execution date and time': '31-04-2024 12:05 PM' }]),
+    ).toThrow('invalid execution details')
+    expect(() => prepareGrowwOrders([{ ...order, Quantity: '0' }])).toThrow(
+      'invalid execution details',
+    )
+  })
+})
 
 describe('autoDetectMapping', () => {
   it('maps a Zerodha-style tradebook header onto canonical fields', () => {

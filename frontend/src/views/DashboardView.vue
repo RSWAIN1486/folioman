@@ -8,11 +8,12 @@ import DeltaChip from '@/components/DeltaChip.vue'
 import AssetClassSummary from '@/views/dashboard/AssetClassSummary.vue'
 import {
   useDashboard,
+  type DashboardAsset,
   type PeriodReturn,
   type RangeKey,
   type ReturnWindowKey,
 } from '@/composables/useDashboard'
-import { RANGES } from '@/utils/portfolio'
+import { RANGES, rampColor } from '@/utils/portfolio'
 import { useCountUp } from '@/composables/useCountUp'
 import { useMetaStore } from '@/stores/meta'
 import { useRosterStore } from '@/stores/roster'
@@ -67,6 +68,7 @@ const investorName = computed(() => roster.investorName(investorId.value) ?? 'In
 // Live summary + the full net-worth series (fetched once); the range toggle just
 // windows it client-side via `valueWindow`, and the chart's slider can free-zoom.
 const {
+  asset,
   summary,
   rollup,
   range,
@@ -86,6 +88,18 @@ const {
   refreshingPrices,
   refreshPrices,
 } = useDashboard(investorId)
+const assetOptions: { label: string; value: DashboardAsset }[] = [
+  { label: 'Both', value: 'both' },
+  { label: 'Mutual funds', value: 'mf' },
+  { label: 'Stocks', value: 'stocks' },
+]
+const valueLabel = computed(() =>
+  asset.value === 'mf'
+    ? 'Mutual funds value'
+    : asset.value === 'stocks'
+      ? 'Stocks value'
+      : 'Net worth',
+)
 const showRefreshButton = computed(() => meta.loaded && !meta.readOnly)
 const returnCardClass = computed(() => selectedReturn.value?.direction ?? 'flat')
 const allTimeReturnClass = computed(() => allTimeReturn.value?.direction ?? 'flat')
@@ -154,7 +168,11 @@ const allocationGroups: { label: string; value: AllocationGroup }[] = [
 const allocationData = computed(() => {
   switch (ui.allocationGroup) {
     case 'fund':
-      return summary.value.allocationByFund
+      return asset.value === 'stocks'
+        ? summary.value.holdings
+            .filter((h) => (h.invested ?? 0) > 0)
+            .map((h, i) => ({ name: h.name, value: h.invested ?? 0, color: rampColor(i) }))
+        : summary.value.allocationByFund
     case 'category':
       return summary.value.allocationByCategory
     case 'year-invested':
@@ -184,7 +202,9 @@ const allocationDescription = computed(() => {
 const allocationEmpty = computed(() => {
   switch (ui.allocationGroup) {
     case 'fund':
-      return 'No mutual funds with a known invested amount.'
+      return asset.value === 'stocks'
+        ? 'No stocks with a known invested amount.'
+        : 'No mutual funds with a known invested amount.'
     case 'category':
       return 'No equity or debt allocation data.'
     case 'year-invested':
@@ -213,9 +233,9 @@ function formatReturnRate(ret: PeriodReturn): string | null {
       <div class="page-head-copy">
         <h1>Dashboard</h1>
         <p class="sub">
-          {{ investorName }} ·
+          {{ investorName }}<template v-if="!loading && summary.asOf"> · </template>
           <RouterLink
-            v-if="summary.navsStale"
+            v-if="!loading && summary.navsStale"
             class="stale-navs"
             :to="{ name: 'settings', params: { tab: 'navs' } }"
             title="Prices haven't refreshed recently — see per-security freshness"
@@ -223,7 +243,7 @@ function formatReturnRate(ret: PeriodReturn): string | null {
             <i class="pi pi-exclamation-triangle" aria-hidden="true" /> NAVs as of
             {{ summary.navsAsOf }}
           </RouterLink>
-          <template v-else>{{ summary.asOf }}</template>
+          <template v-else-if="!loading">{{ summary.asOf }}</template>
         </p>
       </div>
       <Button
@@ -239,13 +259,24 @@ function formatReturnRate(ret: PeriodReturn): string | null {
       />
     </header>
 
+    <SelectButton
+      v-model="asset"
+      :options="assetOptions"
+      option-label="label"
+      option-value="value"
+      :allow-empty="false"
+      size="small"
+      aria-label="Dashboard asset filter"
+      class="asset-filter"
+    />
+
     <!-- Hero: net worth + the value-over-time chart as the main card. -->
     <article ref="chartRegion" class="card hero">
       <div class="hero-head">
         <div class="hero-net">
-          <p class="eyebrow">Net worth</p>
-          <p class="hero-value">{{ formatInrCompact(heroNetWorth) }}</p>
-          <p class="hero-exact">{{ formatInr(summary.netWorth) }}</p>
+          <p class="eyebrow">{{ valueLabel }}</p>
+          <p class="hero-value">{{ loading ? '—' : formatInrCompact(heroNetWorth) }}</p>
+          <p v-if="!loading" class="hero-exact">{{ formatInr(summary.netWorth) }}</p>
           <p v-if="periodReturn" class="hero-period">
             <DeltaChip
               :amount="periodReturn.amount"
@@ -256,7 +287,9 @@ function formatReturnRate(ret: PeriodReturn): string | null {
             />
             <span class="period-label">{{ rangeLabel }}</span>
           </p>
-          <p class="hero-invested">Invested {{ formatInrCompact(summary.invested) }}</p>
+          <p v-if="!loading" class="hero-invested">
+            Invested {{ formatInrCompact(summary.invested) }}
+          </p>
         </div>
         <SelectButton
           v-if="loadCharts && summary.valueSeries?.length"
@@ -274,8 +307,15 @@ function formatReturnRate(ret: PeriodReturn): string | null {
 
       <!-- A series exists → show the chart even while the latest day or two are still
            revaluing (it fills in when the worker finishes); just flag it's catching up. -->
-      <template v-if="loadCharts && summary.valueSeries?.length">
+      <div
+        v-if="loading"
+        class="chart-placeholder value-placeholder"
+        role="status"
+        aria-label="Loading portfolio view"
+      />
+      <template v-else-if="loadCharts && summary.valueSeries?.length">
         <PortfolioValueChart
+          :key="asset"
           :data="summary.valueSeries"
           :markers="valueMarkers"
           :granularity="valueGranularity"
@@ -300,6 +340,12 @@ function formatReturnRate(ret: PeriodReturn): string | null {
         </p>
       </template>
       <!-- Ready, but no day-wise history (snapshot-only holdings). -->
+      <p
+        v-else-if="loadCharts && asset !== 'both' && !summary.holdingsCount"
+        class="chart-progress"
+      >
+        No {{ asset === 'mf' ? 'mutual fund' : 'stock' }} history for this investor yet.
+      </p>
       <p v-else-if="loadCharts" class="chart-progress">
         No day-wise history yet — snapshot holdings (a demat eCAS) count toward net worth but not
         the trend. Import a transaction statement (a CAS or a broker tradebook) to build the
@@ -309,7 +355,7 @@ function formatReturnRate(ret: PeriodReturn): string | null {
     </article>
 
     <!-- Headline metrics strip. -->
-    <section class="card stat-strip">
+    <section v-if="!loading" class="card stat-strip">
       <div class="stat">
         <span class="eyebrow">XIRR</span>
         <DeltaChip
@@ -343,7 +389,9 @@ function formatReturnRate(ret: PeriodReturn): string | null {
       </div>
       <div class="stat stat-return">
         <span class="eyebrow">All-time invested</span>
-        <span v-if="allTimeInvested !== null" class="kpi-val">{{ formatInr(allTimeInvested) }}</span>
+        <span v-if="allTimeInvested !== null" class="kpi-val">{{
+          formatInr(allTimeInvested)
+        }}</span>
         <span v-else class="kpi-na">Needs transaction history</span>
         <span class="kpi-na">Net of withdrawals</span>
       </div>
@@ -374,7 +422,13 @@ function formatReturnRate(ret: PeriodReturn): string | null {
             class="allocation-tabs"
             aria-label="Allocation view"
             :model-value="ui.allocationGroup"
-            :options="allocationGroups"
+            :options="
+              allocationGroups.map((group) =>
+                group.value === 'fund' && asset === 'stocks'
+                  ? { ...group, label: 'Stocks' }
+                  : group,
+              )
+            "
             option-label="label"
             option-value="value"
             :allow-empty="false"
@@ -395,7 +449,9 @@ function formatReturnRate(ret: PeriodReturn): string | null {
           :data="allocationData"
           :center-label="allocationCenter"
           :center-caption="allocationCenterCaption"
-          :negative-slice-label="ui.allocationGroup === 'year-invested' ? 'net withdrawal' : undefined"
+          :negative-slice-label="
+            ui.allocationGroup === 'year-invested' ? 'net withdrawal' : undefined
+          "
         />
         <p v-else class="allocation-empty">{{ allocationEmpty }}</p>
       </article>
@@ -531,6 +587,10 @@ function formatReturnRate(ret: PeriodReturn): string | null {
 }
 .hero-range {
   flex-shrink: 0;
+}
+.asset-filter {
+  align-self: flex-start;
+  max-width: 100%;
 }
 
 /* ---- stat strip ---- */
