@@ -1,5 +1,9 @@
 # Dashboard returns
 
+**Reset zoom**, below the chart's slider, restores the selected time range and
+rescales the Y-axis. On charts without a time-range preset, it restores the full
+history.
+
 The dashboard uses two different invested amounts:
 
 - **Invested** beside net worth is the FIFO cost basis of units still held.

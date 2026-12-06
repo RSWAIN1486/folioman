@@ -87,6 +87,15 @@ For a purely local launch, open:
 http://127.0.0.1:8000/setup
 ```
 
+If port `8000` is already allocated, bind Folioman to an available local port:
+
+```bash
+FOLIOMAN_PORT=127.0.0.1:8001 docker compose -f server/docker-compose.yml up -d --build
+```
+
+Open `http://127.0.0.1:8001`. If the image just built successfully, use
+`--no-build` in place of `--build` to reuse it.
+
 ### Optional local HTTPS with Caddy
 
 Use the dedicated local override, not the hosted-domain override:

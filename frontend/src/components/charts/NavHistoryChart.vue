@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import Button from 'primevue/button'
 import VChart from 'vue-echarts'
 import type { EChartsOption } from 'echarts'
 import '@/charts/echarts' // registers the tree-shaken ECharts modules (side-effect)
@@ -38,6 +39,11 @@ const props = withDefaults(
 )
 
 const tokens = useChartTokens()
+const chart = ref<InstanceType<typeof VChart> | null>(null)
+
+function resetZoom() {
+  chart.value?.dispatchAction({ type: 'dataZoom', start: 0, end: 100 })
+}
 
 const inr = (v: number, max = 4) =>
   `₹${Intl.NumberFormat('en-IN', { maximumFractionDigits: max }).format(v)}`
@@ -167,7 +173,23 @@ const option = computed<EChartsOption>(() => {
 </script>
 
 <template>
-  <VChart class="nav-chart" :class="{ 'is-zoomable': zoomable }" :option="option" autoresize />
+  <VChart
+    ref="chart"
+    class="nav-chart"
+    :class="{ 'is-zoomable': zoomable }"
+    :option="option"
+    autoresize
+  />
+  <div v-if="zoomable && data.length > 1" class="zoom-controls">
+    <Button
+      label="Reset zoom"
+      icon="pi pi-refresh"
+      size="small"
+      severity="secondary"
+      text
+      @click="resetZoom"
+    />
+  </div>
 </template>
 
 <style scoped>
@@ -178,5 +200,9 @@ const option = computed<EChartsOption>(() => {
 /* Taller when the zoom slider is on, so the plot isn't squeezed by it. */
 .nav-chart.is-zoomable {
   height: 320px;
+}
+.zoom-controls {
+  display: flex;
+  justify-content: flex-end;
 }
 </style>

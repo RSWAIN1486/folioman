@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import Button from 'primevue/button'
 import VChart from 'vue-echarts'
 import type { EChartsOption } from 'echarts'
 import '@/charts/echarts' // registers the tree-shaken ECharts modules (side-effect)
@@ -32,6 +33,7 @@ const props = withDefaults(
 )
 
 const tokens = useChartTokens()
+const chart = ref<InstanceType<typeof VChart> | null>(null)
 
 // Translate the [from, to] window into dataZoom start/end percentages over the
 // (full) series, so the main plot opens on that slice while the slider overview
@@ -48,6 +50,10 @@ const zoomBounds = computed<{ start: number; end: number }>(() => {
   const end = lastAtOrBefore < 0 ? 100 : (lastAtOrBefore / span) * 100
   return { start, end: Math.max(end, start) }
 })
+
+function resetZoom() {
+  chart.value?.dispatchAction({ type: 'dataZoom', ...zoomBounds.value })
+}
 
 // Axis ticks match the sampling: day-level windows read "30 May", multi-year
 // monthly windows read "May 2025". hideOverlap thins whatever doesn't fit.
@@ -204,7 +210,23 @@ function color(c: string, alpha: number): string {
 </script>
 
 <template>
-  <VChart class="value-chart" :class="{ 'is-zoomable': zoomable }" :option="option" autoresize />
+  <VChart
+    ref="chart"
+    class="value-chart"
+    :class="{ 'is-zoomable': zoomable }"
+    :option="option"
+    autoresize
+  />
+  <div v-if="zoomable && data.length > 1" class="zoom-controls">
+    <Button
+      label="Reset zoom"
+      icon="pi pi-refresh"
+      size="small"
+      severity="secondary"
+      text
+      @click="resetZoom"
+    />
+  </div>
 </template>
 
 <style scoped>
@@ -215,5 +237,9 @@ function color(c: string, alpha: number): string {
 /* Taller when the zoom slider is on, so the plot isn't squeezed by it. */
 .value-chart.is-zoomable {
   height: 320px;
+}
+.zoom-controls {
+  display: flex;
+  justify-content: flex-end;
 }
 </style>
