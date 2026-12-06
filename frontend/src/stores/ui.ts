@@ -4,11 +4,23 @@ import { defineStore } from 'pinia'
 const SCOPE_STORAGE_KEY = 'folioman.scope'
 const THEME_STORAGE_KEY = 'folioman.theme'
 const SIDEBAR_STORAGE_KEY = 'folioman.sidebar'
+const ALLOCATION_STORAGE_KEY = 'folioman.dashboard.allocation'
 const MOBILE_BREAKPOINT = 768
 const TABLET_MAX = 1024
 
 export type ToastSeverity = 'success' | 'info' | 'warn' | 'error'
 export type ThemePreference = 'light' | 'dark' | 'system'
+export type AllocationGroup = 'fund' | 'category' | 'year-invested' | 'year-returns'
+
+function loadAllocationGroup(): AllocationGroup {
+  try {
+    const saved = globalThis.localStorage?.getItem(ALLOCATION_STORAGE_KEY)
+    if (saved === 'category' || saved === 'year-invested' || saved === 'year-returns') return saved
+  } catch {
+    // Storage can be blocked; the preference still works for the session.
+  }
+  return 'fund'
+}
 
 function loadThemePreference(): ThemePreference {
   if (typeof localStorage === 'undefined') return 'system'
@@ -126,6 +138,17 @@ export const useUiStore = defineStore('ui', () => {
     localStorage.setItem(SCOPE_STORAGE_KEY, JSON.stringify({ investorId, familyId }))
   })
 
+  // --- dashboard allocation view -------------------------------------------
+  const allocationGroup = ref<AllocationGroup>(loadAllocationGroup())
+  function setAllocationGroup(group: AllocationGroup): void {
+    allocationGroup.value = group
+    try {
+      globalThis.localStorage?.setItem(ALLOCATION_STORAGE_KEY, group)
+    } catch {
+      // Keep the in-memory selection when storage isn't available.
+    }
+  }
+
   // --- theme (light / dark / follow-system) ---------------------------------
   const themePreference = ref<ThemePreference>(loadThemePreference())
   // The resolved scheme actually applied (`system` collapses to light/dark).
@@ -220,6 +243,8 @@ export const useUiStore = defineStore('ui', () => {
     selectInvestor,
     selectFamily,
     clearScope,
+    allocationGroup: readonly(allocationGroup),
+    setAllocationGroup,
     themePreference: readonly(themePreference),
     isDark: readonly(isDark),
     setTheme,

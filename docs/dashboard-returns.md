@@ -21,3 +21,17 @@ transaction history is unavailable, the dashboard does not substitute the
 still-held cost basis. A zero or negative net investment has no meaningful
 absolute-return denominator, so the percentage is unavailable while the rupee
 amounts remain visible.
+
+## Yearly allocation
+
+- **Invested by year** breaks down all-time invested by calendar year: buys and
+  transfers in, minus sells, transfers out, and cash dividends. The center shows
+  the same net amount as the all-time invested card. Years with net withdrawals
+  are labelled, and their slices are sized by the magnitude of the withdrawal.
+- **Returns by year** shows the change in portfolio value minus net cash flows
+  within each calendar year, through the latest available valuation. Losses are
+  labelled in the donut, slice sizes show magnitude, and the center shows the
+  signed net result across the displayed years.
+
+The Allocation card opens on **Funds** by default and remembers the last view
+selected in the browser.

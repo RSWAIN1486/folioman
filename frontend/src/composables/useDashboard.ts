@@ -606,6 +606,47 @@ export function useDashboard(investorId: Ref<number>) {
     lifetimeFlows.value.length > 0 ? _sumFlows(lifetimeFlows.value) : null,
   )
 
+  // Both yearly charts use the same complete ledger flows and valuation cutoff
+  // as the all-time invested card, including withdrawals and cash dividends.
+  const netInvestedByYear = computed(() => {
+    const byYear = new Map<string, number>()
+    for (const flow of lifetimeFlows.value) {
+      const year = flow.date.slice(0, 4)
+      byYear.set(year, (byYear.get(year) ?? 0) + flow.amount)
+    }
+    return byYear
+  })
+  const investedByYear = computed<AllocationSlice[]>(() =>
+    [...netInvestedByYear.value]
+      .filter(([, value]) => value !== 0)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, value]) => ({ name, value })),
+  )
+
+  const returnsByYear = computed<AllocationSlice[]>(() => {
+    const points = fullValueSeries.value
+    const first = points[0]
+    const flows = lifetimeFlows.value
+    if (!valuationReady.value || !first || !flows.length) return []
+
+    const netByYear = netInvestedByYear.value
+    const closingByYear = new Map<string, ValuePoint>()
+    for (const point of points) closingByYear.set(point.date.slice(0, 4), point)
+
+    const firstYear = first.date.slice(0, 4)
+    const slices: AllocationSlice[] = []
+    for (const [year, close] of closingByYear) {
+      const prior = closingByYear.get(String(Number(year) - 1))
+      // The series normally starts on the first ledger day. Include that day's
+      // flows against a zero opening value. Don't assume zero if the series is
+      // truncated and the ledger shows earlier activity.
+      if (!prior && (year !== firstYear || flows.some((flow) => flow.date < first.date))) continue
+      const value = close.current - (prior?.current ?? 0) - (netByYear.get(year) ?? 0)
+      if (Math.abs(value) >= 0.005) slices.push({ name: year, value })
+    }
+    return slices
+  })
+
   const allTimeReturn = computed<PeriodReturn | null>(() => {
     const latest = fullValueSeries.value.at(-1)
     const invested = allTimeInvested.value
@@ -841,6 +882,8 @@ export function useDashboard(investorId: Ref<number>) {
     returnWindowOptions: RETURN_WINDOW_OPTIONS,
     allTimeInvested,
     allTimeReturn,
+    investedByYear,
+    returnsByYear,
     selectedReturn,
     valueMarkers,
     setRange,

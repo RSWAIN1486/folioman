@@ -16,7 +16,7 @@ import { RANGES } from '@/utils/portfolio'
 import { useCountUp } from '@/composables/useCountUp'
 import { useMetaStore } from '@/stores/meta'
 import { useRosterStore } from '@/stores/roster'
-import { useUiStore } from '@/stores/ui'
+import { useUiStore, type AllocationGroup } from '@/stores/ui'
 import { formatInr, formatInrCompact, formatPercent } from '@/utils/format'
 
 const AllocationDonut = defineAsyncComponent(
@@ -74,6 +74,8 @@ const {
   returnWindowOptions,
   allTimeInvested,
   allTimeReturn,
+  investedByYear,
+  returnsByYear,
   selectedReturn,
   valueMarkers,
   setRange,
@@ -83,8 +85,7 @@ const {
   loading,
   refreshingPrices,
   refreshPrices,
-} =
-  useDashboard(investorId)
+} = useDashboard(investorId)
 const showRefreshButton = computed(() => meta.loaded && !meta.readOnly)
 const returnCardClass = computed(() => selectedReturn.value?.direction ?? 'flat')
 const allTimeReturnClass = computed(() => allTimeReturn.value?.direction ?? 'flat')
@@ -144,33 +145,56 @@ const periodReturn = computed<{ amount: number; pct: number } | null>(() => {
   return { amount: end - start, pct: ((end - start) / start) * 100 }
 })
 
-// Allocation: defaults to per-fund invested amount (the fund lens); the toggle
-// drills into Equity/Debt.
-type AllocationGroup = 'fund' | 'category'
 const allocationGroups: { label: string; value: AllocationGroup }[] = [
   { label: 'Funds', value: 'fund' },
   { label: 'Equity/Debt', value: 'category' },
+  { label: 'Invested by year', value: 'year-invested' },
+  { label: 'Returns by year', value: 'year-returns' },
 ]
-const allocationGroup = ref<AllocationGroup>('fund')
-const allocationData = computed(() =>
-  allocationGroup.value === 'fund' ? summary.value.allocationByFund : summary.value.allocationByCategory,
-)
-// The centre label must match what the slices sum to: net worth for Equity/Debt,
-// mutual-funds invested for the fund lens.
+const allocationData = computed(() => {
+  switch (ui.allocationGroup) {
+    case 'fund':
+      return summary.value.allocationByFund
+    case 'category':
+      return summary.value.allocationByCategory
+    case 'year-invested':
+      return investedByYear.value
+    case 'year-returns':
+      return returnsByYear.value
+  }
+})
+const allocationHasData = computed(() => allocationData.value.some((slice) => slice.value !== 0))
 const allocationCenter = computed(() =>
-  formatInrCompact(
-    allocationGroup.value === 'fund' ? summary.value.mfInvestedTotal : summary.value.netWorth,
-  ),
+  ui.allocationGroup === 'year-invested'
+    ? formatInr(allTimeInvested.value)
+    : formatInrCompact(allocationData.value.reduce((sum, slice) => sum + slice.value, 0)),
 )
-// A portfolio with no mutual funds (equities-only, for now) can't render the fund
-// lens — fall back so the toggle never sits on an empty grouping.
-watch(
-  () => summary.value.allocationByFund.length,
-  (count) => {
-    if (count === 0 && allocationGroup.value === 'fund') allocationGroup.value = 'category'
-  },
-  { immediate: true },
-)
+const allocationCenterCaption = computed(() => {
+  if (ui.allocationGroup === 'year-invested') return 'Net invested'
+  if (ui.allocationGroup === 'year-returns') return 'Net return'
+  return undefined
+})
+const allocationDescription = computed(() => {
+  if (ui.allocationGroup === 'year-invested')
+    return 'Buys and transfers in minus withdrawals and cash dividends, by calendar year. Slice sizes show magnitude.'
+  if (ui.allocationGroup === 'year-returns')
+    return 'Gain or loss after accounting for cash flows, by calendar year. Slice sizes show magnitude; the center shows net return.'
+  return ''
+})
+const allocationEmpty = computed(() => {
+  switch (ui.allocationGroup) {
+    case 'fund':
+      return 'No mutual funds with a known invested amount.'
+    case 'category':
+      return 'No equity or debt allocation data.'
+    case 'year-invested':
+      return 'No yearly net investment to show.'
+    case 'year-returns':
+      return valuationReady.value
+        ? 'No yearly gains or losses to show yet.'
+        : 'Waiting for portfolio valuations.'
+  }
+})
 
 function formatSignedInr(value: number): string {
   const body = formatInr(Math.abs(value))
@@ -346,22 +370,34 @@ function formatReturnRate(ret: PeriodReturn): string | null {
         <div class="chart-head">
           <h2>Allocation</h2>
           <SelectButton
-            v-if="loadCharts && allocationData.length > 0"
-            :model-value="allocationGroup"
+            v-if="loadCharts"
+            class="allocation-tabs"
+            aria-label="Allocation view"
+            :model-value="ui.allocationGroup"
             :options="allocationGroups"
             option-label="label"
             option-value="value"
             :allow-empty="false"
             size="small"
-            @update:model-value="(v: AllocationGroup | null) => v && (allocationGroup = v)"
+            @update:model-value="(v: AllocationGroup | null) => v && ui.setAllocationGroup(v)"
           />
         </div>
+        <p v-if="loadCharts && allocationDescription" class="allocation-description">
+          {{ allocationDescription }}
+        </p>
+        <div
+          v-if="!loadCharts || loading"
+          class="chart-placeholder donut-placeholder"
+          aria-hidden="true"
+        />
         <AllocationDonut
-          v-if="loadCharts"
+          v-else-if="allocationHasData"
           :data="allocationData"
           :center-label="allocationCenter"
+          :center-caption="allocationCenterCaption"
+          :negative-slice-label="ui.allocationGroup === 'year-invested' ? 'net withdrawal' : undefined"
         />
-        <div v-else class="chart-placeholder donut-placeholder" aria-hidden="true" />
+        <p v-else class="allocation-empty">{{ allocationEmpty }}</p>
       </article>
 
       <IntegrityHealthCard class="span-4" :rollup="rollup" :review-to="integrityTo" />
@@ -568,13 +604,21 @@ function formatReturnRate(ret: PeriodReturn): string | null {
 .chart-head h2 {
   margin: 0;
 }
-.chart-head :deep(.p-selectbutton),
-.hero-range:deep(.p-selectbutton) {
-  flex-shrink: 0;
+.allocation-tabs {
+  max-width: 100%;
+  flex-wrap: wrap;
 }
-.chart-head :deep(.p-togglebutton),
-.chart-head :deep(.p-togglebutton-label) {
-  white-space: nowrap;
+.allocation-description,
+.allocation-empty {
+  color: var(--fm-text-muted);
+  font-size: 0.8125rem;
+  margin: 0;
+}
+.allocation-empty {
+  display: grid;
+  place-items: center;
+  height: 260px;
+  text-align: center;
 }
 .range-placeholder {
   display: block;

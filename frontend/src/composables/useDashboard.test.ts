@@ -249,6 +249,65 @@ describe('useDashboard', () => {
     expect(summary.value.mfInvestedTotal).toBe(5000)
   })
 
+  it('groups net investment and cash-flow-adjusted returns by calendar year', async () => {
+    const txns = [
+      { ...TXNS[0], date: '2024-12-30', amount: '1000' },
+      { ...TXNS[0], date: '2025-01-01', amount: '400' },
+      { ...TXNS[0], date: '2025-01-02', transaction_type: 'transfer_in', amount: null }, // 10 × 100
+      { ...TXNS[0], date: '2025-02-01', transaction_type: 'sell', amount: '500' },
+      { ...TXNS[0], date: '2025-03-01', transaction_type: 'dividend', amount: '50' },
+      { ...TXNS[0], date: '2025-04-01', cost_basis_complete: false, amount: '300' },
+      { ...TXNS[0], date: '2026-02-01', transaction_type: 'transfer_out', amount: '600' },
+      { ...TXNS[0], date: '2026-06-02', amount: '800' }, // after the latest valuation
+    ]
+    const points = [
+      { date: '2024-12-30', value_inr: '1000' },
+      { date: '2024-12-31', value_inr: '1200' },
+      { date: '2025-01-01', value_inr: '1600' },
+      { date: '2025-12-31', value_inr: '1900' },
+      { date: '2026-06-01', value_inr: '1600' },
+    ]
+    get.mockImplementation((path: string) => {
+      if (path.endsWith('/transactions')) return Promise.resolve({ data: txns })
+      if (path.endsWith('/value-series')) return Promise.resolve({ data: { points } })
+      return routeGet(path)
+    })
+
+    const { investedByYear, returnsByYear, allTimeInvested, allTimeReturn, setRange } =
+      useDashboard(ref(1))
+    await flush()
+    setRange('1M') // annual slices don't follow the value chart's zoom
+
+    expect(investedByYear.value).toEqual([
+      { name: '2024', value: 1000 },
+      { name: '2025', value: 850 },
+      { name: '2026', value: -600 },
+    ])
+    expect(allTimeInvested.value).toBe(1250)
+    expect(investedByYear.value.reduce((sum, slice) => sum + slice.value, 0)).toBe(
+      allTimeInvested.value,
+    )
+    expect(returnsByYear.value).toEqual([
+      { name: '2024', value: 200 },
+      { name: '2025', value: -150 }, // 1900 − 1200 − (400 + 1000 − 500 − 50)
+      { name: '2026', value: 300 }, // 1600 − 1900 + 600 withdrawn
+    ])
+    expect(allTimeReturn.value?.amount).toBe(350)
+  })
+
+  it('shows no annual returns without complete ledger history', async () => {
+    get.mockImplementation((path: string) =>
+      path.endsWith('/transactions')
+        ? Promise.resolve({ data: [{ ...TXNS[0], cost_basis_complete: false }] })
+        : routeGet(path),
+    )
+    const { investedByYear, returnsByYear } = useDashboard(ref(1))
+    await flush()
+
+    expect(investedByYear.value).toEqual([])
+    expect(returnsByYear.value).toEqual([])
+  })
+
   it('caps the per-fund breakdown to the top 8 and folds the tail into "Others"', async () => {
     const many = Array.from({ length: 10 }, (_, i) => ({
       ...SUMMARY.holdings[0],

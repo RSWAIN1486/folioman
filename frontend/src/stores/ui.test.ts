@@ -53,6 +53,22 @@ describe('ui store', () => {
     expect(ui.selectedInvestorId).toBeNull()
   })
 
+  it('defaults the Allocation card to Funds and ignores unknown saved views', () => {
+    expect(useUiStore().allocationGroup).toBe('fund')
+    localStorage.setItem('folioman.dashboard.allocation', 'unknown')
+    expect(freshStore(1280).allocationGroup).toBe('fund')
+  })
+
+  it.each(['category', 'year-invested', 'year-returns', 'fund'] as const)(
+    'restores the last Allocation view (%s) after a reload',
+    (group) => {
+      const ui = useUiStore()
+      ui.setAllocationGroup('category')
+      ui.setAllocationGroup(group)
+      expect(freshStore(1280).allocationGroup).toBe(group)
+    },
+  )
+
   it('sidebar defaults to expanded on desktop width (no saved pref)', () => {
     const ui = freshStore(1280)
     expect(ui.sidebarCollapsed).toBe(false)

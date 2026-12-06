@@ -8,6 +8,7 @@ import { formatInr } from '@/utils/format'
 
 export interface AllocationSlice {
   name: string
+  /** Signed amount; the wedge uses its magnitude and labels negative values. */
   value: number
   /** Optional explicit colour (e.g. fixed asset-class colour). */
   color?: string
@@ -17,6 +18,9 @@ const props = defineProps<{
   data: AllocationSlice[]
   /** Center label, e.g. total net worth. */
   centerLabel?: string
+  centerCaption?: string
+  /** Label for a negative slice (defaults to "loss"). */
+  negativeSliceLabel?: string
   /** Hide the built-in legend (when the caller renders its own, e.g. a side list). */
   hideLegend?: boolean
 }>()
@@ -48,7 +52,7 @@ const option = computed<EChartsOption>(() => ({
     backgroundColor: tokens.value.surface,
     borderColor: tokens.value.border,
     textStyle: { color: tokens.value.text },
-    valueFormatter: (v) => formatInr(v as number),
+    valueFormatter: (v, i) => formatInr(props.data[i]?.value ?? (v as number)),
   },
   legend: props.hideLegend
     ? undefined
@@ -76,8 +80,8 @@ const option = computed<EChartsOption>(() => ({
         scaleSize: 6,
       },
       data: props.data.map((d, i) => ({
-        name: d.name,
-        value: d.value,
+        name: d.value < 0 ? `${d.name} (${props.negativeSliceLabel ?? 'loss'})` : d.name,
+        value: Math.abs(d.value),
         itemStyle: { color: resolveColor(d.color, i) },
       })),
     },
@@ -92,8 +96,13 @@ function onClick(params: { name?: string }): void {
 <template>
   <div class="donut-wrap">
     <VChart class="donut" :option="option" autoresize @click="onClick" />
-    <div v-if="centerLabel" class="center" :class="{ centered: hideLegend }" aria-hidden="true">
-      <span class="center-label">Total</span>
+    <div
+      v-if="centerLabel"
+      class="center"
+      :class="{ centered: hideLegend, stacked: centerCaption }"
+      aria-hidden="true"
+    >
+      <span class="center-label">{{ centerCaption ?? 'Total' }}</span>
       <span class="center-value">{{ centerLabel }}</span>
     </div>
   </div>
@@ -113,13 +122,19 @@ function onClick(params: { name?: string }): void {
   top: 44%;
   left: 50%;
   transform: translate(-50%, -50%);
+  display: flex;
+  align-items: baseline;
+  gap: 0.2rem;
+  white-space: nowrap;
+  pointer-events: none;
 }
 .center.centered {
   top: 50%;
-  display: flex;
+}
+.center.centered,
+.center.stacked {
   flex-direction: column;
   align-items: center;
-  pointer-events: none;
 }
 .center-label {
   font-size: 0.6875rem;
