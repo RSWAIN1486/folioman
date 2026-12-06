@@ -62,7 +62,8 @@ async function reload(): Promise<void> {
 /* Clear the fixed mobile bottom tab bar. */
 @media (max-width: 767px) {
   .update-banner {
-    bottom: 4.5rem;
+    bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    width: max-content;
   }
 }
 

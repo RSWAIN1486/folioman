@@ -645,6 +645,15 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
               <span v-if="!grouped && (data as Row).familyId != null" class="row-family">{{
                 (data as Row).familyName
               }}</span>
+              <span v-if="(data as Row).summary" class="phone-row-meta">
+                {{ (data as Row).summary!.taxReadyCount }}/{{
+                  (data as Row).summary!.integrityUnitCount
+                }}
+                verified
+                <template v-if="(data as Row).summary!.lastImportAt">
+                  · {{ formatDate((data as Row).summary!.lastImportAt) }}
+                </template>
+              </span>
             </div>
           </template>
         </Column>
@@ -669,7 +678,11 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
           </template>
         </Column>
 
-        <Column header="Verified" class="col-num" header-class="col-num">
+        <Column
+          header="Verified"
+          class="col-num roster-secondary"
+          header-class="col-num roster-secondary"
+        >
           <template #body="{ data }">
             <span class="tax-ready" :title="integrityTitle((data as Row).summary)">
               <template v-if="(data as Row).summary">
@@ -683,7 +696,11 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
           </template>
         </Column>
 
-        <Column header="Imported" class="col-num" header-class="col-num">
+        <Column
+          header="Imported"
+          class="col-num roster-secondary"
+          header-class="col-num roster-secondary"
+        >
           <template #body="{ data }">
             <span class="muted">{{ formatDate((data as Row).summary?.lastImportAt) }}</span>
           </template>
@@ -839,7 +856,7 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
       v-model:visible="investorForm.visible"
       modal
       :header="investorForm.mode === 'create' ? 'New investor' : 'Edit investor'"
-      :style="{ width: '26rem' }"
+      :style="{ width: 'min(26rem, calc(100vw - 2rem))' }"
     >
       <div class="field">
         <label for="inv-name">Name</label>
@@ -1098,6 +1115,9 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
+.phone-row-meta {
+  display: none;
+}
 /* PAN is the norm, so we don't badge it. Flag only its absence — quietly, since a
    user may deliberately have no PAN (no warning colour, no nag). */
 .no-pan {
@@ -1255,6 +1275,54 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
 @media (max-width: 640px) {
   .roster {
     padding: var(--fm-space-4);
+  }
+  .search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .roster-table :deep(.roster-secondary) {
+    display: none;
+  }
+  .roster-table :deep(.p-datatable-thead > tr > th),
+  .roster-table :deep(.p-datatable-tbody > tr > td) {
+    padding-inline: 0.375rem;
+  }
+  .roster-table :deep(.p-datatable-row-group-header > td) {
+    padding-inline: 0.75rem;
+  }
+  .grp {
+    flex-wrap: wrap;
+    gap: var(--fm-space-1) var(--fm-space-2);
+  }
+  .grp-name {
+    flex: 1 1 65%;
+    overflow-wrap: anywhere;
+  }
+  .grp-link,
+  .grp-menu {
+    min-height: 44px;
+  }
+  .inv-name-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.125rem;
+    overflow-wrap: anywhere;
+  }
+  .inv-name {
+    text-align: left;
+  }
+  .phone-row-meta {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--fm-text-muted);
+  }
+  .roster-table :deep(.col-actions .p-button) {
+    width: 2.25rem;
+    min-height: 44px;
+  }
+  .roster-table :deep(.col-select .p-checkbox) {
+    margin-inline: 0.125rem;
   }
 }
 </style>

@@ -95,3 +95,34 @@ export const RANGES: Record<
   '5Y': { from: () => monthsAgo(60), granularity: 'monthly' },
   All: { from: () => '2000-01-01', granularity: 'monthly' },
 }
+
+export const portfolioRanges = (Object.keys(RANGES) as RangeKey[]).map((value) => ({
+  value,
+  label: value,
+}))
+
+export function portfolioValueWindow(range: RangeKey) {
+  return range === 'All'
+    ? null
+    : { from: RANGES[range].from(), to: new Date().toISOString().slice(0, 10) }
+}
+
+export function toSlices(
+  rows: { label: string; value_inr: string }[],
+  color: (label: string, index: number) => string,
+  cap?: number,
+  label: (raw: string) => string = (raw) => raw,
+): { name: string; value: number; color: string }[] {
+  const sorted = [...rows].sort((a, b) => num(b.value_inr) - num(a.value_inr))
+  const head = cap ? sorted.slice(0, cap) : sorted
+  const slices = head.map<{ name: string; value: number; color: string }>((r, i) => ({
+    name: label(r.label),
+    value: num(r.value_inr),
+    color: color(r.label, i),
+  }))
+  if (cap && sorted.length > cap) {
+    const rest = sorted.slice(cap).reduce((sum, r) => sum + num(r.value_inr), 0)
+    if (rest > 0) slices.push({ name: 'Others', value: rest, color: 'var(--fm-asset-cash)' })
+  }
+  return slices
+}

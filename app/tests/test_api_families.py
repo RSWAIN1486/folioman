@@ -140,3 +140,66 @@ def test_family_aggregate_without_prices_is_stale(
     body = client.get(f"/api/families/{fam.id}/aggregate", {"as_of": "2025-06-01"}).json()
     assert Decimal(str(body["total_inr"])) == Decimal("0")
     assert body["stale_count"] == 1
+
+
+def test_family_aggregate_combines_shared_holdings_and_lists_current_owners(
+    client, make_family, make_investor, make_security, make_transaction, make_holding
+):
+    family = make_family()
+    first = make_investor(family=family)
+    second = make_investor(family=family)
+    outsider = make_investor()
+    shared = make_security(name="Shared Fund")
+    solo = make_security(name="Solo Fund", isin="INF000000002")
+    as_of = dt.date(2025, 6, 1)
+    NAVHistory.objects.create(security=shared, date=as_of, nav=Decimal("20"))
+    NAVHistory.objects.create(security=solo, date=as_of, nav=Decimal("15"))
+    make_transaction(investor=first, security=shared, units=Decimal("100"))
+    make_transaction(investor=second, security=shared, units=Decimal("50"))
+    make_holding(
+        investor=first, security=solo, units=Decimal("25"), avg_cost_observed=Decimal("10")
+    )
+    make_transaction(investor=second, security=solo, units=Decimal("30"))
+    make_transaction(
+        investor=second, security=solo, units=Decimal("30"), date=as_of, transaction_type="sell"
+    )
+    make_holding(investor=outsider, security=shared, units=Decimal("999"))
+
+    response = client.get(f"/api/families/{family.id}/aggregate", {"as_of": as_of.isoformat()})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["holdings_count"] == 2
+    assert Decimal(body["total_inr"]) == Decimal("3375")
+    holdings = {row["name"]: row for row in body["top_holdings"]}
+    assert set(holdings["Shared Fund"]["investor_ids"]) == {first.id, second.id}
+    assert Decimal(holdings["Shared Fund"]["units"]) == Decimal("150")
+    assert Decimal(holdings["Shared Fund"]["invested_inr"]) == Decimal("1500")
+    assert holdings["Shared Fund"]["return_pct"] == pytest.approx(1)
+    assert holdings["Solo Fund"]["investor_ids"] == [first.id]
+
+
+def test_family_cash_activity_groups_only_complete_member_cashflows(
+    client, make_family, make_investor, make_transaction, django_user_model
+):
+    family = make_family()
+    first = make_investor(family=family)
+    second = make_investor(family=family)
+    make_transaction(investor=first, amount=Decimal("500"))
+    make_transaction(investor=second, units=Decimal("3"), nav_or_price=Decimal("10.25"))
+    make_transaction(investor=first, transaction_type="sell", amount=Decimal("90"))
+    make_transaction(investor=second, amount=Decimal("999"), cost_basis_complete=False)
+    make_transaction(investor=second, transaction_type="dividend_reinvest", amount=Decimal("999"))
+    make_transaction(investor=make_investor(), amount=Decimal("999"))
+    other_user = django_user_model.objects.create_user(username="other")
+    other_family = make_family(owned_by=other_user)
+    make_transaction(
+        investor=make_investor(family=other_family, owned_by=other_user), amount=Decimal("999")
+    )
+
+    response = client.get(f"/api/families/{family.id}/cash-activity")
+    assert response.status_code == 200
+    assert [(r["transaction_type"], Decimal(r["amount"]), r["count"]) for r in response.json()] == [
+        ("buy", Decimal("530.75"), 2),
+        ("sell", Decimal("90"), 1),
+    ]
+    assert client.get(f"/api/families/{other_family.id}/cash-activity").status_code == 404

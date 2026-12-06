@@ -5,7 +5,8 @@ import VChart from 'vue-echarts'
 import type { EChartsOption } from 'echarts'
 import '@/charts/echarts' // registers the tree-shaken ECharts modules (side-effect)
 import { useChartTokens } from '@/charts/useChartTokens'
-import { buildDataZoom, DATA_ZOOM_GRID_BOTTOM } from '@/charts/dataZoom'
+import { buildDataZoom, DATA_ZOOM_GRID_BOTTOM, TOUCH_ZOOM_GRID_BOTTOM } from '@/charts/dataZoom'
+import { useUiStore } from '@/stores/ui'
 import { plotValueMarkers, type ValueMarker } from '@/charts/valueMarkers'
 import { formatInr, formatDate, formatDayMonth, formatMonthYear } from '@/utils/format'
 
@@ -33,6 +34,7 @@ const props = withDefaults(
 )
 
 const tokens = useChartTokens()
+const ui = useUiStore()
 const chart = ref<InstanceType<typeof VChart> | null>(null)
 
 // Translate the [from, to] window into dataZoom start/end percentages over the
@@ -66,6 +68,7 @@ const plottedMarkers = computed(() => plotValueMarkers(props.data, props.markers
 const option = computed<EChartsOption>(() => ({
   tooltip: {
     trigger: 'axis',
+    confine: true,
     backgroundColor: tokens.value.surface,
     borderColor: tokens.value.border,
     textStyle: { color: tokens.value.text },
@@ -98,8 +101,9 @@ const option = computed<EChartsOption>(() => ({
   legend: {
     top: 0,
     right: 0,
+    ...(ui.isMobile ? { itemWidth: 12, itemGap: 7, left: 'center', right: 'auto' } : {}),
     icon: 'roundRect',
-    textStyle: { color: tokens.value.muted },
+    textStyle: { color: tokens.value.muted, fontSize: ui.isMobile ? 11 : 12 },
     data: [
       'Current value',
       'Invested',
@@ -111,11 +115,11 @@ const option = computed<EChartsOption>(() => ({
     left: 8,
     right: 8,
     top: 36,
-    bottom: props.zoomable ? DATA_ZOOM_GRID_BOTTOM : 8,
+    bottom: props.zoomable ? (ui.isMobile ? TOUCH_ZOOM_GRID_BOTTOM : DATA_ZOOM_GRID_BOTTOM) : 8,
     containLabel: true,
   },
   dataZoom: props.zoomable
-    ? buildDataZoom(tokens.value).map((z) => ({ ...z, ...zoomBounds.value }))
+    ? buildDataZoom(tokens.value, ui.isMobile).map((z) => ({ ...z, ...zoomBounds.value }))
     : undefined,
   xAxis: {
     type: 'category',
@@ -218,6 +222,7 @@ function color(c: string, alpha: number): string {
     autoresize
   />
   <div v-if="zoomable && data.length > 1" class="zoom-controls">
+    <span v-if="ui.isMobile" class="zoom-hint">Drag the slider to zoom</span>
     <Button
       label="Reset zoom"
       icon="pi pi-refresh"
@@ -241,5 +246,24 @@ function color(c: string, alpha: number): string {
 .zoom-controls {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 0.25rem;
+}
+.zoom-hint {
+  margin-right: auto;
+  color: var(--fm-text-muted);
+  font-size: 0.75rem;
+}
+@media (max-width: 767px) {
+  .value-chart {
+    touch-action: pan-y pinch-zoom;
+  }
+  .value-chart.is-zoomable {
+    height: 290px;
+  }
+  .zoom-controls button {
+    min-height: 44px;
+    flex: none;
+  }
 }
 </style>

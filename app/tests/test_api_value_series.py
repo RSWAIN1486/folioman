@@ -231,3 +231,19 @@ def test_family_value_series_sums_members_by_date(client, make_family, make_inve
     assert Decimal(str(pts["2025-06-01"]["value_inr"])) == Decimal("1500")  # 1000 + 500
     assert Decimal(str(pts["2025-06-02"]["value_inr"])) == Decimal("1650")  # 1100 + 550
     assert Decimal(str(pts["2025-06-02"]["invested_inr"])) == Decimal("1200")  # 800 + 400
+
+
+def test_family_value_series_stops_at_last_shared_day(client, make_family, make_investor):
+    fam = make_family()
+    a = make_investor(family=fam)
+    b = make_investor(family=fam)
+    make_investor(family=fam)  # no daily series; must not block the other two
+    _seed_values(a, [(dt.date(2025, 6, 1), "1000", "800"), (dt.date(2025, 6, 2), "1100", "800")])
+    _seed_values(b, [(dt.date(2025, 6, 1), "500", "400")])
+
+    body = client.get(
+        f"/api/families/{fam.id}/value-series",
+        {"from": "2025-06-01", "to": "2025-06-02", "granularity": "daily"},
+    ).json()
+    assert list(_points_by_date(body)) == ["2025-06-01"]
+    assert Decimal(body["points"][0]["value_inr"]) == Decimal("1500")

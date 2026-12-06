@@ -150,6 +150,17 @@ class RosterAggregateOut(Schema):
     rows: list[InvestorRowOut] = Field(default_factory=list)
 
 
+class FamilyHoldingValueRow(HoldingValueRow):
+    investor_ids: list[int] = Field(default_factory=list)
+
+
+class FamilyCashActivityRow(Schema):
+    date: date
+    transaction_type: str
+    amount: Decimal
+    count: int
+
+
 class FamilyAggregateOut(Schema):
     family_id: int
     as_of: date
@@ -157,10 +168,15 @@ class FamilyAggregateOut(Schema):
     folio_count: int = 0  # distinct folios across the family's investors
     total_inr: Decimal
     asset_mix: list[AssetMixRow]
-    top_holdings: list[HoldingValueRow]
+    category_mix: list[AllocationBucket] = Field(default_factory=list)
+    top_holdings: list[FamilyHoldingValueRow]
+    holdings: list[FamilyHoldingValueRow] = Field(default_factory=list)
+    holdings_count: int = 0
     stale_count: int
     integrity_unit_count: int = 0  # (security, folio) reconciliation units
     tax_ready_count: int = 0
+    snapshot_count: int = 0
+    acknowledged_count: int = 0
     needs_attention_count: int = 0  # mismatches awaiting resolution
     navs_as_of: date | None = None  # freshest NAV date backing the priced total
     navs_stale: bool = False  # the feed hasn't run for >1 trading day

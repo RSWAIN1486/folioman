@@ -305,27 +305,29 @@ function back(): void {
 
       <article v-if="(detail.folios?.length ?? 0) > 1" class="card">
         <h2>Across folios</h2>
-        <table class="folio-table">
-          <thead>
-            <tr>
-              <th>Folio</th>
-              <th class="num" header-class="num">Units</th>
-              <th class="num" header-class="num">Value</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="f in detail.folios" :key="`${f.number}-${f.broker}`">
-              <td>
-                <span class="folio-num">{{ f.number }}</span>
-                <small v-if="f.broker"> · {{ f.broker }}</small>
-              </td>
-              <td class="num" header-class="num">{{ formatUnits(f.units) }}</td>
-              <td class="num" header-class="num">
-                {{ f.value_inr == null ? '—' : formatInr(f.value_inr) }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="folio-scroll" tabindex="0" role="region" aria-label="Folio balances">
+          <table class="folio-table">
+            <thead>
+              <tr>
+                <th>Folio</th>
+                <th class="num" header-class="num">Units</th>
+                <th class="num" header-class="num">Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="f in detail.folios" :key="`${f.number}-${f.broker}`">
+                <td>
+                  <span class="folio-num">{{ f.number }}</span>
+                  <small v-if="f.broker"> · {{ f.broker }}</small>
+                </td>
+                <td class="num" header-class="num">{{ formatUnits(f.units) }}</td>
+                <td class="num" header-class="num">
+                  {{ f.value_inr == null ? '—' : formatInr(f.value_inr) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </article>
 
       <Message v-if="navStale" severity="warn" :closable="false">
@@ -492,10 +494,16 @@ function back(): void {
             :value="tradeRows"
             data-key="id"
             size="small"
-            class="ledger"
+            class="ledger transactions-table"
             paginator
             :rows="15"
             :rows-per-page-options="[15, 30, 100]"
+            :paginator-template="{
+              '640px': 'PrevPageLink CurrentPageReport NextPageLink',
+              default:
+                'FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown',
+            }"
+            current-page-report-template="{currentPage} of {totalPages}"
             sort-field="_sortKey"
             :sort-order="-1"
           >
@@ -511,12 +519,19 @@ function back(): void {
                   txnLabel(data.transaction_type)
                 }}</span>
                 <span v-if="data.via_security" class="via-pill">via {{ data.via_security }}</span>
+                <span class="transaction-phone-detail">{{ formatUnits(data.units) }} units</span>
+                <span v-if="data.source !== 'corporate-action'" class="transaction-phone-detail"
+                  >{{ formatInrPaise(data.nav_or_price) }} / unit</span
+                >
+                <span v-if="balanceOf(data.balance) != null" class="transaction-phone-detail"
+                  >Balance: {{ formatUnits(balanceOf(data.balance)) }}</span
+                >
               </template>
             </Column>
-            <Column header="Units" class="num" header-class="num">
+            <Column header="Units" class="num secondary-col" header-class="num secondary-col">
               <template #body="{ data }">{{ formatUnits(data.units) }}</template>
             </Column>
-            <Column header="NAV / Price" class="num" header-class="num">
+            <Column header="NAV / Price" class="num secondary-col" header-class="num secondary-col">
               <template #body="{ data }">{{
                 data.source === 'corporate-action' ? '—' : formatInrPaise(data.nav_or_price)
               }}</template>
@@ -526,7 +541,7 @@ function back(): void {
                 data.amount == null ? '—' : formatInr(data.amount)
               }}</template>
             </Column>
-            <Column header="Balance" class="num" header-class="num">
+            <Column header="Balance" class="num secondary-col" header-class="num secondary-col">
               <template #body="{ data }">{{
                 balanceOf(data.balance) == null ? '—' : formatUnits(balanceOf(data.balance))
               }}</template>
@@ -765,16 +780,16 @@ function back(): void {
 :deep(.ledger .p-datatable-table-container) {
   overflow-x: auto;
 }
+.folio-scroll {
+  overflow-x: auto;
+}
+.transaction-phone-detail {
+  display: none;
+}
 
 @media (max-width: 768px) {
   .metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-/* Phone: the four metric tiles stack to a single column. */
-@media (max-width: 480px) {
-  .metrics {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 /* Phone: trim the chrome so content keeps the width. */
@@ -784,6 +799,33 @@ function back(): void {
   }
   .card {
     padding: var(--fm-space-4);
+  }
+  .metrics {
+    gap: var(--fm-space-2);
+  }
+  .metrics :deep(.metric-card) {
+    padding: var(--fm-space-3);
+  }
+  .metrics :deep(.metric-card .value) {
+    font-size: clamp(1rem, 5.5vw, 1.4rem);
+  }
+  .folio-table th,
+  .folio-table td {
+    padding-inline: 0.25rem;
+  }
+  .folio-table .folio-num {
+    overflow-wrap: anywhere;
+  }
+  .transactions-table :deep(.secondary-col) {
+    display: none;
+  }
+  .transactions-table :deep(.num) {
+    white-space: nowrap;
+  }
+  .transaction-phone-detail {
+    display: block;
+    color: var(--fm-text-muted);
+    font-size: 0.75rem;
   }
 }
 </style>

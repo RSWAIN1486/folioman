@@ -19,12 +19,15 @@ const AGG = {
   day_change_inr: '80', // prior 7920 → ~1.0101%
   xirr: 0.2,
   asset_mix: [{ security_type: 'mf', value_inr: '8000' }],
+  category_mix: [{ label: 'Equity', value_inr: '8000' }],
+  holdings_count: 1,
   top_holdings: [
     {
       security_id: 1,
       name: 'Fund A',
       security_type: 'mf',
       units: '100',
+      investor_ids: [10, 11],
       value_inr: '8000',
       return_pct: 0.6,
     },
@@ -33,6 +36,12 @@ const AGG = {
 const SERIES = [
   { date: '2025-01-01', value_inr: '0', invested_inr: '0', stale: false }, // trimmed
   { date: '2025-06-01', value_inr: '8000', invested_inr: '5000', stale: false },
+]
+const ACTIVITY = [
+  { date: '2025-02-01', transaction_type: 'buy', amount: '5000', count: 2 },
+  { date: '2025-05-01', transaction_type: 'sell', amount: '600', count: 1 },
+  { date: '2025-05-02', transaction_type: 'dividend', amount: '100', count: 1 },
+  { date: '2025-06-02', transaction_type: 'buy', amount: '999', count: 1 },
 ]
 const INVESTORS = [
   { id: 10, name: 'Rajesh', family_id: 1 },
@@ -43,7 +52,14 @@ const INVESTORS = [
 function routeGet(path: string, init?: { params?: { path?: { investor_id?: number } } }) {
   if (path === '/api/families/') return Promise.resolve({ data: [{ id: 1, name: 'Sharma' }] })
   if (path === '/api/investors/') return Promise.resolve({ data: INVESTORS })
-  if (path.endsWith('/aggregate')) return Promise.resolve({ data: AGG })
+  if (path.endsWith('/aggregate'))
+    return Promise.resolve({
+      data: {
+        ...AGG,
+        holdings: AGG.top_holdings.map((row) => ({ ...row, invested_inr: '5000' })),
+      },
+    })
+  if (path.endsWith('/cash-activity')) return Promise.resolve({ data: ACTIVITY })
   if (path.endsWith('/value-series')) return Promise.resolve({ data: { points: SERIES } })
   if (path.endsWith('/summary')) {
     const id = init?.params?.path?.investor_id
@@ -74,7 +90,7 @@ describe('useFamilyDashboard', () => {
     expect(s.dayChangeAmount).toBe(80)
     expect(s.dayChangePercent).toBeCloseTo((80 / 7920) * 100)
     expect(s.allocation[0]).toMatchObject({ name: 'Mutual funds', value: 8000 })
-    expect(s.topHoldings[0]).toMatchObject({ name: 'Fund A', returnPct: 60 })
+    expect(s.topHoldings[0]).toMatchObject({ name: 'Fund A', returnPct: 60, investorIds: [10, 11] })
   })
 
   it('trims the leading all-zero point from the combined series', async () => {
@@ -96,5 +112,30 @@ describe('useFamilyDashboard', () => {
     expect(members.value.map((m) => m.id).sort()).toEqual([10, 11])
     const rajesh = members.value.find((m) => m.id === 10)
     expect(rajesh).toMatchObject({ name: 'Rajesh', totalInr: 5000 })
+  })
+
+  it('starts at All and reuses the daily history for shorter ranges and cash-flow returns', async () => {
+    const vm = useFamilyDashboard(ref(1))
+    await flush()
+
+    expect(vm.range.value).toBe('All')
+    expect(vm.valueWindow.value).toBeNull()
+    expect(get).toHaveBeenCalledWith('/api/families/{family_id}/value-series', {
+      params: { path: { family_id: 1 }, query: { from: '2000-01-01', granularity: 'daily' } },
+    })
+    const requests = get.mock.calls.length
+    vm.setRange('1M')
+    expect(vm.valueWindow.value).not.toBeNull()
+    expect(get.mock.calls).toHaveLength(requests)
+
+    expect(vm.allTimeInvested.value).toBe(4300)
+    expect(vm.allTimeReturn.value).toMatchObject({ amount: 3700, annualized: false })
+    expect(vm.allTimeReturn.value?.percent).toBeCloseTo((3700 / 4300) * 100)
+    expect(vm.selectedReturn.value).toMatchObject({ amount: 80, annualized: false })
+    expect(vm.investedByYear.value).toEqual([{ name: '2025', value: 4300 }])
+    expect(vm.returnsByYear.value).toEqual([{ name: '2025', value: 3700 }])
+    expect(vm.allocationByFund.value[0]).toMatchObject({ name: 'Fund A', value: 5000 })
+    expect(vm.allocationByCategory.value[0]).toMatchObject({ name: 'Equity', value: 8000 })
+    expect(vm.valueMarkers.value[0]).toMatchObject({ type: 'buy', count: 2 })
   })
 })

@@ -5,6 +5,7 @@ export interface ValueMarker {
   type: 'buy' | 'sell'
   amount: number | null
   securityId?: number
+  count?: number
 }
 
 export interface PlottedValueMarker extends ValueMarker {
@@ -26,7 +27,7 @@ export function plotValueMarkers(
     const key = `${point.date}:${marker.type}`
     const existing = grouped.get(key)
     if (existing) {
-      existing.count += 1
+      existing.count += marker.count ?? 1
       if (marker.amount != null) existing.amount = (existing.amount ?? 0) + marker.amount
       continue
     }
@@ -34,7 +35,7 @@ export function plotValueMarkers(
     grouped.set(key, {
       ...marker,
       value: [point.date, point.current],
-      count: 1,
+      count: marker.count ?? 1,
     })
   }
 

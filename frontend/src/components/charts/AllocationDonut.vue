@@ -49,10 +49,12 @@ const option = computed<EChartsOption>(() => ({
   // chart freezes on the next update (e.g. the allocation grouping toggle).
   tooltip: {
     trigger: 'item',
+    confine: true,
     backgroundColor: tokens.value.surface,
     borderColor: tokens.value.border,
     textStyle: { color: tokens.value.text },
     valueFormatter: (v, i) => formatInr(props.data[i]?.value ?? (v as number)),
+    extraCssText: 'max-width: 85%; white-space: normal; overflow-wrap: anywhere;',
   },
   legend: props.hideLegend
     ? undefined

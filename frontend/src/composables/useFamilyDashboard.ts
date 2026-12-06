@@ -2,13 +2,26 @@ import { computed, getCurrentScope, onScopeDispose, ref, watch, type Ref } from 
 import { api, type Schemas } from '@/api/client'
 import type { AllocationSlice } from '@/components/charts/AllocationDonut.vue'
 import type { ValuePoint } from '@/components/charts/PortfolioValueChart.vue'
+import type { ValueMarker } from '@/charts/valueMarkers'
+import type { IntegrityRollup } from '@/integrity/status'
 import { useRosterStore } from '@/stores/roster'
 import { useUiStore } from '@/stores/ui'
 
 const POLL_MS = 5000
 const POLL_MAX_TICKS = 120 // ~10 min cap
 import { formatDate } from '@/utils/format'
-import { ASSET_META, RANGES, assetLabel, num, type RangeKey } from '@/utils/portfolio'
+import {
+  ASSET_META,
+  RANGES,
+  assetLabel,
+  categoryColor,
+  num,
+  portfolioValueWindow,
+  rampColor,
+  toSlices,
+  type RangeKey,
+} from '@/utils/portfolio'
+import { usePortfolioReturns } from './usePortfolioReturns'
 
 export type { RangeKey }
 
@@ -19,6 +32,7 @@ export interface FamilyHoldingRow {
   value: number
   units: number
   returnPct: number | null
+  investorIds: number[]
 }
 
 export interface FamilyMember {
@@ -31,6 +45,8 @@ export interface FamilySummary {
   total: number
   investorCount: number
   folioCount: number
+  holdingsCount: number
+  invested: number
   dayChangeAmount: number | null
   dayChangePercent: number | null
   xirr: number | null
@@ -44,6 +60,8 @@ const EMPTY: FamilySummary = {
   total: 0,
   investorCount: 0,
   folioCount: 0,
+  holdingsCount: 0,
+  invested: 0,
   dayChangeAmount: null,
   dayChangePercent: null,
   xirr: null,
@@ -55,45 +73,60 @@ const EMPTY: FamilySummary = {
 
 /**
  * Live combined-portfolio data for the family page: the server-side aggregate
- * (`/families/{id}/aggregate`), the family net-worth series
- * (`/families/{id}/value-series`, range-toggled), and a per-member breakdown
+ * (`/families/{id}/aggregate`), the full family net-worth series and cash activity,
+ * and a per-member breakdown
  * (each investor's total, for the drill-in cards). Fails soft to zeros.
  */
 export function useFamilyDashboard(familyId: Ref<number>) {
   const aggregate = ref<Schemas['FamilyAggregateOut'] | null>(null)
   const series = ref<Schemas['ValueSeriesPoint'][]>([])
+  const cashActivity = ref<Schemas['FamilyCashActivityRow'][]>([])
+  const cashActivityLoaded = ref(false)
   const members = ref<FamilyMember[]>([])
-  const range = ref<RangeKey>('1Y')
+  const range = ref<RangeKey>('All')
   const loading = ref(false)
   const valuationStatus = ref<string>('ready')
   const valuationReady = computed(() => valuationStatus.value === 'ready')
   const roster = useRosterStore()
   const ui = useUiStore()
   let pollTimer: ReturnType<typeof setInterval> | null = null
+  let scopeVersion = 0
 
   async function loadAggregate(): Promise<void> {
+    const version = scopeVersion
     const { data } = await api.GET('/api/families/{family_id}/aggregate', {
       params: { path: { family_id: familyId.value } },
     })
-    aggregate.value = data ?? null
+    if (version === scopeVersion) aggregate.value = data ?? null
   }
 
   async function loadSeries(): Promise<void> {
-    const cfg = RANGES[range.value]
+    const version = scopeVersion
     const { data } = await api.GET('/api/families/{family_id}/value-series', {
       params: {
         path: { family_id: familyId.value },
-        query: { from: cfg.from(), granularity: cfg.granularity },
+        query: { from: RANGES.All.from(), granularity: 'daily' },
       },
     })
-    series.value = data?.points ?? []
+    if (version === scopeVersion) series.value = data?.points ?? []
+  }
+
+  async function loadCashActivity(): Promise<void> {
+    const version = scopeVersion
+    const { data } = await api.GET('/api/families/{family_id}/cash-activity', {
+      params: { path: { family_id: familyId.value } },
+    })
+    if (version !== scopeVersion) return
+    cashActivity.value = data ?? []
+    cashActivityLoaded.value = !!data
   }
 
   // Members come from the cached roster; each member's total is its own summary.
   async function loadMembers(): Promise<void> {
+    const version = scopeVersion
     await roster.ensureLoaded()
     const list = roster.investors.filter((i) => i.familyId === familyId.value)
-    members.value = await Promise.all(
+    const details = await Promise.all(
       list.map(async (m) => {
         const { data } = await api.GET('/api/investors/{investor_id}/summary', {
           params: { path: { investor_id: m.id } },
@@ -101,13 +134,15 @@ export function useFamilyDashboard(familyId: Ref<number>) {
         return { id: m.id, name: m.name, totalInr: data ? num(data.total_inr) : 0 }
       }),
     )
+    if (version === scopeVersion) members.value = details
   }
 
   async function loadStatus(): Promise<void> {
+    const version = scopeVersion
     const { data } = await api.GET('/api/families/{family_id}/valuation-status', {
       params: { path: { family_id: familyId.value } },
     })
-    valuationStatus.value = data?.status ?? 'ready'
+    if (version === scopeVersion) valuationStatus.value = data?.status ?? 'ready'
   }
 
   function stopPolling(): void {
@@ -119,14 +154,17 @@ export function useFamilyDashboard(familyId: Ref<number>) {
 
   function startPolling(): void {
     stopPolling()
+    const version = scopeVersion
     let ticks = 0
     pollTimer = setInterval(async () => {
       ticks += 1
       await loadStatus()
+      if (version !== scopeVersion) return
       if (valuationReady.value) {
         stopPolling()
-        await Promise.all([loadAggregate(), loadSeries()])
-        ui.notify({ severity: 'success', summary: 'Portfolio valuation ready' })
+        await Promise.all([loadAggregate(), loadSeries(), loadCashActivity()])
+        if (version === scopeVersion)
+          ui.notify({ severity: 'success', summary: 'Portfolio valuation ready' })
       } else if (ticks >= POLL_MAX_TICKS) {
         stopPolling()
       }
@@ -134,33 +172,100 @@ export function useFamilyDashboard(familyId: Ref<number>) {
   }
 
   async function loadAll(): Promise<void> {
+    const version = ++scopeVersion
     loading.value = true
     stopPolling()
     try {
-      await Promise.all([loadAggregate(), loadSeries(), loadMembers(), loadStatus()])
+      await Promise.all([
+        loadAggregate(),
+        loadSeries(),
+        loadCashActivity(),
+        loadMembers(),
+        loadStatus(),
+      ])
     } finally {
-      loading.value = false
+      if (version === scopeVersion) loading.value = false
     }
-    if (!valuationReady.value) startPolling()
+    if (version === scopeVersion && !valuationReady.value) startPolling()
   }
 
   function setRange(next: RangeKey): void {
-    if (next === range.value) return
     range.value = next
-    void loadSeries()
   }
 
-  watch(familyId, () => void loadAll(), { immediate: true })
+  watch(
+    familyId,
+    () => {
+      aggregate.value = null
+      series.value = []
+      cashActivityLoaded.value = false
+      cashActivity.value = []
+      members.value = []
+      range.value = 'All'
+      void loadAll()
+    },
+    { immediate: true },
+  )
   if (getCurrentScope()) onScopeDispose(stopPolling)
 
-  const valueSeries = computed<ValuePoint[]>(() => {
-    const points = series.value.map((p) => ({
+  const fullValueSeries = computed<ValuePoint[]>(() =>
+    series.value.map((p) => ({
       date: p.date,
       current: num(p.value_inr),
       invested: num(p.invested_inr),
-    }))
+    })),
+  )
+  const valueSeries = computed(() => {
+    const points = fullValueSeries.value
     const firstReal = points.findIndex((p) => p.current !== 0 || p.invested !== 0)
     return firstReal > 0 ? points.slice(firstReal) : points
+  })
+  const returns = usePortfolioReturns(
+    fullValueSeries,
+    cashActivity,
+    computed(() => valuationReady.value && cashActivityLoaded.value && aggregate.value !== null),
+    computed(() => (valuationReady.value ? aggregate.value?.day_change_inr : null)),
+    valuationReady,
+  )
+  const valueMarkers = computed<ValueMarker[]>(() =>
+    cashActivity.value.flatMap((row) =>
+      row.transaction_type === 'buy' || row.transaction_type === 'sell'
+        ? [
+            {
+              date: row.date,
+              type: row.transaction_type,
+              amount: Math.abs(num(row.amount)),
+              count: row.count,
+            },
+          ]
+        : [],
+    ),
+  )
+  const allocationByFund = computed(() =>
+    toSlices(
+      (aggregate.value?.holdings ?? []).flatMap((holding) =>
+        holding.security_type === 'mf' && num(holding.invested_inr) > 0
+          ? [{ label: holding.name, value_inr: holding.invested_inr! }]
+          : [],
+      ),
+      (_label, i) => rampColor(i),
+      8,
+    ),
+  )
+  const allocationByCategory = computed(() =>
+    toSlices(aggregate.value?.category_mix ?? [], categoryColor),
+  )
+  const rollup = computed<IntegrityRollup>(() => {
+    const a = aggregate.value
+    return {
+      total: a?.integrity_unit_count ?? 0,
+      taxReady: a?.tax_ready_count ?? 0,
+      verified: a?.tax_ready_count ?? 0,
+      mismatch: a?.needs_attention_count ?? 0,
+      needsAttention: a?.needs_attention_count ?? 0,
+      snapshot: a?.snapshot_count ?? 0,
+      acknowledged: a?.acknowledged_count ?? 0,
+    }
   })
 
   const summary = computed<FamilySummary>(() => {
@@ -177,6 +282,8 @@ export function useFamilyDashboard(familyId: Ref<number>) {
       total,
       investorCount: a.investor_count,
       folioCount: a.folio_count ?? 0,
+      holdingsCount: a.holdings_count ?? a.top_holdings.length,
+      invested: valueSeries.value.at(-1)?.invested ?? 0,
       dayChangeAmount,
       dayChangePercent,
       xirr: a.xirr == null ? null : a.xirr * 100,
@@ -194,6 +301,7 @@ export function useFamilyDashboard(familyId: Ref<number>) {
         value: num(h.value_inr),
         units: num(h.units),
         returnPct: h.return_pct == null ? null : h.return_pct * 100,
+        investorIds: h.investor_ids ?? [],
       })),
     }
   })
@@ -204,6 +312,12 @@ export function useFamilyDashboard(familyId: Ref<number>) {
     loading,
     range,
     setRange,
+    valueWindow: computed(() => portfolioValueWindow(range.value)),
+    valueMarkers,
+    allocationByFund,
+    allocationByCategory,
+    rollup,
+    ...returns,
     reload: loadAll,
     valuationReady,
     valuationStatus,

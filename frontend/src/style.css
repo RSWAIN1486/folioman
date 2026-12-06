@@ -32,6 +32,20 @@ body {
     color var(--fm-dur) var(--fm-ease);
 }
 
+@media (max-width: 767px) {
+  /* Keep dialogs and text inputs usable in an installed iPhone web app. */
+  .p-dialog {
+    max-width: calc(100vw - 2rem);
+  }
+  input.p-inputtext,
+  textarea.p-textarea {
+    font-size: 16px;
+  }
+  .p-toast {
+    max-width: calc(100vw - 2.5rem);
+  }
+}
+
 /* Branded loading shimmer — a surface block with a highlight band that sweeps
    across. Shared by the route-level skeleton (App.vue) and per-view skeletons so
    every loading state looks the same. */

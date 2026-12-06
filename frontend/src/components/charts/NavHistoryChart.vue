@@ -5,7 +5,8 @@ import VChart from 'vue-echarts'
 import type { EChartsOption } from 'echarts'
 import '@/charts/echarts' // registers the tree-shaken ECharts modules (side-effect)
 import { useChartTokens } from '@/charts/useChartTokens'
-import { buildDataZoom, DATA_ZOOM_GRID_BOTTOM } from '@/charts/dataZoom'
+import { buildDataZoom, DATA_ZOOM_GRID_BOTTOM, TOUCH_ZOOM_GRID_BOTTOM } from '@/charts/dataZoom'
+import { useUiStore } from '@/stores/ui'
 
 export interface NavPoint {
   date: string // ISO date
@@ -39,6 +40,7 @@ const props = withDefaults(
 )
 
 const tokens = useChartTokens()
+const ui = useUiStore()
 const chart = ref<InstanceType<typeof VChart> | null>(null)
 
 function resetZoom() {
@@ -69,6 +71,7 @@ const option = computed<EChartsOption>(() => {
   return {
     tooltip: {
       trigger: 'axis',
+      confine: true,
       backgroundColor: tokens.value.surface,
       borderColor: tokens.value.border,
       textStyle: { color: tokens.value.text },
@@ -90,10 +93,10 @@ const option = computed<EChartsOption>(() => {
       left: 8,
       right: 8,
       top: hasOverlay ? 28 : 16,
-      bottom: props.zoomable ? DATA_ZOOM_GRID_BOTTOM : 8,
+      bottom: props.zoomable ? (ui.isMobile ? TOUCH_ZOOM_GRID_BOTTOM : DATA_ZOOM_GRID_BOTTOM) : 8,
       containLabel: true,
     },
-    dataZoom: props.zoomable ? buildDataZoom(tokens.value) : undefined,
+    dataZoom: props.zoomable ? buildDataZoom(tokens.value, ui.isMobile) : undefined,
     xAxis: {
       type: 'time',
       axisLine: { lineStyle: { color: tokens.value.border } },
@@ -159,6 +162,7 @@ const option = computed<EChartsOption>(() => {
         },
         tooltip: {
           trigger: 'item',
+          confine: true,
           formatter: (p) => {
             const e = p as unknown as { name: string; value: [string, number] }
             return `${e.name} · ${inr(e.value[1])}`
@@ -181,6 +185,7 @@ const option = computed<EChartsOption>(() => {
     autoresize
   />
   <div v-if="zoomable && data.length > 1" class="zoom-controls">
+    <span v-if="ui.isMobile" class="zoom-hint">Drag the slider to zoom</span>
     <Button
       label="Reset zoom"
       icon="pi pi-refresh"
@@ -204,5 +209,24 @@ const option = computed<EChartsOption>(() => {
 .zoom-controls {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 0.25rem;
+}
+.zoom-hint {
+  margin-right: auto;
+  color: var(--fm-text-muted);
+  font-size: 0.75rem;
+}
+@media (max-width: 767px) {
+  .nav-chart {
+    touch-action: pan-y pinch-zoom;
+  }
+  .nav-chart.is-zoomable {
+    height: 290px;
+  }
+  .zoom-controls button {
+    min-height: 44px;
+    flex: none;
+  }
 }
 </style>

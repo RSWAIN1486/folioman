@@ -7,7 +7,8 @@ import type { IntegrityRollup } from '@/integrity/status'
 
 const props = defineProps<{
   rollup: IntegrityRollup
-  reviewTo: RouteLocationRaw
+  reviewTo?: RouteLocationRaw
+  reviewLabel?: string
 }>()
 
 // Proportion of holdings that are tax-ready — the headline trust number.
@@ -23,9 +24,9 @@ const allClear = computed(
   <article class="health-card">
     <header>
       <p class="eyebrow">Data integrity</p>
-      <RouterLink :to="reviewTo" class="review-link">
+      <RouterLink v-if="reviewTo" :to="reviewTo" class="review-link">
         <Button
-          label="Review"
+          :label="reviewLabel ?? 'Review'"
           icon="pi pi-arrow-right"
           icon-pos="right"
           size="small"

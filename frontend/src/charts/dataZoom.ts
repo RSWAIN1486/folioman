@@ -16,13 +16,14 @@ function rgba(c: string, alpha: number): string {
 
 /** Vertical room (px) the slider + its date labels need under the grid. */
 export const DATA_ZOOM_GRID_BOTTOM = 56
+export const TOUCH_ZOOM_GRID_BOTTOM = 62
 
 /**
  * A time-series zoom control: wheel/drag inside the plot plus a draggable slider
  * (a mini overview of the whole series) pinned at the bottom, themed to the chart
  * tokens. Shared by the portfolio and NAV charts so the interaction is identical.
  */
-export function buildDataZoom(t: ChartTokens): DataZoomComponentOption[] {
+export function buildDataZoom(t: ChartTokens, touch = false): DataZoomComponentOption[] {
   return [
     // Scroll or pinch over the plot to zoom around the pointer; drag to pan.
     {
@@ -31,11 +32,14 @@ export function buildDataZoom(t: ChartTokens): DataZoomComponentOption[] {
       filterMode: 'filter',
       zoomOnMouseWheel: true,
       moveOnMouseWheel: false,
+      moveOnMouseMove: !touch,
+      preventDefaultMouseMove: !touch,
     },
     {
       type: 'slider',
       filterMode: 'filter',
-      height: 26,
+      height: touch ? 34 : 26,
+      ...(touch ? { showDetail: false, handleSize: '100%', moveHandleSize: 12 } : {}),
       bottom: 6,
       borderColor: t.border,
       backgroundColor: 'transparent',

@@ -195,16 +195,30 @@ function qty(units: number): string {
       >
         <Column field="name" header="Holding">
           <template #body="{ data }">
-            <span class="h-name">{{ data.name }}</span>
+            <RouterLink
+              class="h-name"
+              :to="{ name: 'scheme-detail', params: { investorId, securityId: data.securityId } }"
+              @click.stop
+              >{{ data.name }}</RouterLink
+            >
+            <span class="holding-phone-detail">
+              <span class="muted">{{ qty(data.units) }} units</span>
+              <IntegrityBadge :status="data.integrity" size="sm" />
+            </span>
           </template>
         </Column>
-        <Column header="Quantity" class="num" header-class="num">
+        <Column header="Quantity" class="num secondary-col" header-class="num secondary-col">
           <template #body="{ data }">{{ qty(data.units) }}</template>
         </Column>
         <Column header="Value" class="num" header-class="num">
-          <template #body="{ data }">{{ formatInr(data.value) }}</template>
+          <template #body="{ data }">
+            {{ formatInr(data.value) }}
+            <span v-if="data.returnPct !== null" class="holding-phone-detail phone-return">
+              <DeltaChip :percent="data.returnPct" :value="data.returnPct" size="sm" />
+            </span>
+          </template>
         </Column>
-        <Column header="Return" class="num" header-class="num">
+        <Column header="Return" class="num secondary-col" header-class="num secondary-col">
           <template #body="{ data }">
             <DeltaChip
               v-if="data.returnPct !== null"
@@ -215,7 +229,7 @@ function qty(units: number): string {
             <span v-else class="muted">—</span>
           </template>
         </Column>
-        <Column header="Integrity">
+        <Column header="Integrity" class="secondary-col" header-class="secondary-col">
           <template #body="{ data }"
             ><IntegrityBadge :status="data.integrity" size="sm"
           /></template>
@@ -435,6 +449,18 @@ function qty(units: number): string {
 :deep(.clickable-rows .p-datatable-tbody > tr) {
   cursor: pointer;
 }
+.h-name {
+  color: inherit;
+  text-decoration: none;
+}
+.h-name:hover,
+.h-name:focus-visible {
+  color: var(--p-primary-color);
+  text-decoration: underline;
+}
+.holding-phone-detail {
+  display: none;
+}
 
 @media (max-width: 1024px) {
   .span-5,
@@ -449,6 +475,41 @@ function qty(units: number): string {
   }
   .card {
     padding: var(--fm-space-4);
+  }
+  .securities :deep(.secondary-col) {
+    display: none;
+  }
+  .h-name {
+    overflow-wrap: anywhere;
+  }
+  .holding-phone-detail {
+    display: flex;
+    align-items: flex-start;
+    flex-direction: column;
+    margin-top: 0.25rem;
+    gap: 0.25rem;
+    font-size: 0.75rem;
+  }
+  .phone-return {
+    align-items: flex-end;
+  }
+  .securities :deep(.num) {
+    white-space: nowrap;
+  }
+  .comp-legend li {
+    gap: 0.5rem;
+  }
+  .comp-legend .nm {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .comp-legend .vl {
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .comp-legend.pop {
+    min-width: 0;
+    width: min(24rem, calc(100vw - 4rem));
   }
 }
 </style>

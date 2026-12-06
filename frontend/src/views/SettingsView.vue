@@ -657,6 +657,16 @@ async function exportTransactions(): Promise<void> {
 }
 
 @media (max-width: 600px) {
+  .settings {
+    padding: var(--fm-space-4);
+  }
+  .tab {
+    flex: 1 1 0;
+    padding: 0.6rem 0.4rem;
+    text-align: center;
+    white-space: normal;
+    font-size: 0.8125rem;
+  }
   .setting {
     flex-direction: column;
     align-items: stretch;

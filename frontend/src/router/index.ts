@@ -195,6 +195,9 @@ const routes: RouteRecordRaw[] = [
 export const router = createRouter({
   history: createWebHistory(),
   routes,
+  scrollBehavior(to) {
+    return to.hash === '#family-members' ? { el: to.hash } : undefined
+  },
 })
 
 /** Send the user to the login screen, remembering where they were so the form can

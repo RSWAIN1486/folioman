@@ -98,6 +98,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/families/{family_id}/cash-activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Family Cash Activity
+         * @description Complete cash activity grouped by day and type, without statement details.
+         */
+        get: operations["folioman_app_api_families_family_cash_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/families/{family_id}/valuation-status": {
         parameters: {
             query?: never;
@@ -1175,12 +1195,19 @@ export interface components {
         /** FamilyAggregateOut */
         FamilyAggregateOut: {
             /**
+             * Acknowledged Count
+             * @default 0
+             */
+            acknowledged_count: number;
+            /**
              * As Of
              * Format: date
              */
             as_of: string;
             /** Asset Mix */
             asset_mix: components["schemas"]["AssetMixRow"][];
+            /** Category Mix */
+            category_mix?: components["schemas"]["AllocationBucket"][];
             /** Day Change Inr */
             day_change_inr?: string | null;
             /** Family Id */
@@ -1190,6 +1217,13 @@ export interface components {
              * @default 0
              */
             folio_count: number;
+            /** Holdings */
+            holdings?: components["schemas"]["FamilyHoldingValueRow"][];
+            /**
+             * Holdings Count
+             * @default 0
+             */
+            holdings_count: number;
             /**
              * Integrity Unit Count
              * @default 0
@@ -1209,6 +1243,11 @@ export interface components {
              * @default 0
              */
             needs_attention_count: number;
+            /**
+             * Snapshot Count
+             * @default 0
+             */
+            snapshot_count: number;
             /** Stale Count */
             stale_count: number;
             /**
@@ -1217,11 +1256,25 @@ export interface components {
              */
             tax_ready_count: number;
             /** Top Holdings */
-            top_holdings: components["schemas"]["HoldingValueRow"][];
+            top_holdings: components["schemas"]["FamilyHoldingValueRow"][];
             /** Total Inr */
             total_inr: string;
             /** Xirr */
             xirr?: number | null;
+        };
+        /** FamilyCashActivityRow */
+        FamilyCashActivityRow: {
+            /** Amount */
+            amount: string;
+            /** Count */
+            count: number;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Transaction Type */
+            transaction_type: string;
         };
         /** FamilyCreateIn */
         FamilyCreateIn: {
@@ -1245,6 +1298,48 @@ export interface components {
             investors: components["schemas"]["InvestorOut"][];
             /** Name */
             name: string;
+        };
+        /** FamilyHoldingValueRow */
+        FamilyHoldingValueRow: {
+            /**
+             * Amc
+             * @default
+             */
+            amc: string;
+            /**
+             * Category
+             * @default
+             */
+            category: string;
+            /** Day Change Inr */
+            day_change_inr?: string | null;
+            /** Day Change Pct */
+            day_change_pct?: number | null;
+            /** Invested Inr */
+            invested_inr?: string | null;
+            /** Investor Ids */
+            investor_ids?: number[];
+            /** Latest Nav */
+            latest_nav?: string | null;
+            /** Name */
+            name: string;
+            /** Return Pct */
+            return_pct?: number | null;
+            /** Security Id */
+            security_id: number;
+            /** Security Type */
+            security_type: string;
+            /**
+             * Symbol
+             * @default
+             */
+            symbol: string;
+            /** Units */
+            units: string;
+            /** Value Inr */
+            value_inr: string | null;
+            /** Xirr */
+            xirr?: number | null;
         };
         /** FamilyIn */
         FamilyIn: {
@@ -2530,6 +2625,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FamilyAggregateOut"];
+                };
+            };
+        };
+    };
+    folioman_app_api_families_family_cash_activity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                family_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyCashActivityRow"][];
                 };
             };
         };

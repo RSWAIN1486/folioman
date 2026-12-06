@@ -187,9 +187,11 @@ def _value_investors(
 
     Returns the core valuation plus a map from core Security →
     (id, name, type, amc_name, category) so Django metadata can be reattached to
-    the priced rows for the rollup's allocation breakdowns.
+    the priced rows for the rollup's allocation breakdowns, and investor IDs per
+    security. Each security has one valuation row even when several members hold it.
     """
-    core_holdings: list[CoreHolding] = []
+    core_holdings: dict[int, CoreHolding] = {}
+    investor_ids: dict[int, list[int]] = defaultdict(list)
     price_by_security: dict = {}
     # core Security -> (id, name, security_type, amc_name, category)
     meta_by_security: dict = {}
@@ -198,14 +200,25 @@ def _value_investors(
         for django_security, units, snapshot_date, source in _current_positions(investor):
             if security_types is not None and django_security.security_type not in security_types:
                 continue
-            core_security = to_core_security(django_security)
-            core_holdings.append(
-                CoreHolding(
-                    security=core_security,
-                    as_of_date=snapshot_date,
-                    units=units,
-                    source=HoldingSource(source),
+            sec_id = django_security.id
+            investor_ids[sec_id].append(investor.id)
+            if (position := core_holdings.get(sec_id)) is not None:
+                core_holdings[sec_id] = position.model_copy(
+                    update={
+                        "units": position.units + units,
+                        "as_of_date": max(position.as_of_date, snapshot_date),
+                        "source": HoldingSource.LEDGER
+                        if source == HoldingSource.LEDGER.value
+                        else position.source,
+                    }
                 )
+                continue
+            core_security = to_core_security(django_security)
+            core_holdings[sec_id] = CoreHolding(
+                security=core_security,
+                as_of_date=snapshot_date,
+                units=units,
+                source=HoldingSource(source),
             )
             meta_by_security[core_security] = (
                 django_security.id,
@@ -228,13 +241,13 @@ def _value_investors(
         return Quote(as_of=as_of, price=price, currency=security.currency, source="navhistory")
 
     valuation = value_holdings(
-        core_holdings,
+        list(core_holdings.values()),
         as_of=as_of,
         nav_provider=nav_provider,
         quote_provider=quote_provider,
         crypto_provider=quote_provider,
     )
-    return valuation, meta_by_security
+    return valuation, meta_by_security, investor_ids
 
 
 def _rollup(valuation, meta_by_security: dict, extras: dict[int, dict] | None = None) -> dict:
@@ -311,7 +324,7 @@ def _security_cashflows(txn_keys: dict) -> dict[int, list[tuple[date, Decimal]]]
     dividends). One fund's flows are independent of every other's.
     """
     by_sec: dict[int, list[tuple[date, Decimal]]] = defaultdict(list)
-    for (sec_id, _folio_id), rec in txn_keys.items():
+    for (sec_id, _investor_id, _folio_id), rec in txn_keys.items():
         for txn_date, ttype, cash in rec["cash"]:
             if ttype in _BUY_TYPES:
                 by_sec[sec_id].append((txn_date, cash))  # capital invested (positive in)
@@ -342,7 +355,9 @@ def _holding_extras(
     Returns ``{security_id: {invested_inr, day_change_inr, day_change_pct, xirr}}``.
     """
     txn_keys, hold_keys = _ledger_index(investors, security_types)
-    positions = _positions_asof(txn_keys, hold_keys, as_of, _merged_reductions(investors))
+    positions = _positions_asof(
+        txn_keys, hold_keys, as_of, {i.id: demerger_reductions(i) for i in investors}
+    )
     nav_idx = _nav_index(positions.keys(), as_of)
     cash_by_sec = _security_cashflows(txn_keys)
     extras: dict[int, dict] = {}
@@ -385,10 +400,12 @@ def _day_change_total(extras: dict[int, dict]) -> Decimal | None:
 
 
 def build_family_aggregate(family: Family, as_of: date) -> dict:
-    investors = list(family.investors.all())
-    valuation, meta_by_security = _value_investors(investors, as_of)
+    investors = list(family.investors.filter(owned_by_id=family.owned_by_id))
+    valuation, meta_by_security, investor_ids = _value_investors(investors, as_of)
     extras = _holding_extras(investors, as_of)
     rollup = _rollup(valuation, meta_by_security, extras)
+    for holding in rollup["holdings"]:
+        holding["investor_ids"] = investor_ids[holding["security_id"]]
     statuses = (
         list(
             SecurityIntegrityStatus.objects.filter(investor__in=investors).values_list(
@@ -406,10 +423,19 @@ def build_family_aggregate(family: Family, as_of: date) -> dict:
         "folio_count": Folio.objects.filter(investor__in=investors).count() if investors else 0,
         "total_inr": rollup["total_inr"],
         "asset_mix": rollup["asset_mix"],
+        "category_mix": rollup["category_mix"],
+        "holdings": rollup["holdings"],
+        "holdings_count": rollup["holdings_count"],
         "top_holdings": rollup["top_holdings"],
         "stale_count": rollup["stale_count"],
         "integrity_unit_count": len(statuses),
         "tax_ready_count": sum(1 for _status, tax_safe in statuses if tax_safe),
+        "snapshot_count": sum(
+            1 for status, _ in statuses if status == IntegrityStatus.SNAPSHOT_ONLY.value
+        ),
+        "acknowledged_count": sum(
+            1 for status, _ in statuses if status == IntegrityStatus.USER_ACKNOWLEDGED.value
+        ),
         "needs_attention_count": sum(
             1 for status, _ in statuses if status == IntegrityStatus.MISMATCH.value
         ),
@@ -609,7 +635,7 @@ def build_investor_summary(
     tax-ready vs total-holdings split, items needing attention, and the most
     recent successful import date.
     """
-    valuation, meta_by_security = _value_investors([investor], as_of, security_types)
+    valuation, meta_by_security, _ = _value_investors([investor], as_of, security_types)
     extras = _holding_extras([investor], as_of, security_types)
     rollup = _rollup(valuation, meta_by_security, extras)
 
@@ -1131,7 +1157,7 @@ def _ledger_index(investors: list[Investor], security_types: frozenset[str] | No
     ):
         sec_by_key.setdefault(security_key(sec), sec)
 
-    txn_keys: dict[tuple[int, int | None], dict] = {}
+    txn_keys: dict[tuple[int, int, int | None], dict] = {}
     for investor in investors:
         folio_by_num = {f.number: f.id for f in investor.folios.all()}
         for core in projected_transactions(investor):
@@ -1140,32 +1166,23 @@ def _ledger_index(investors: list[Investor], security_types: frozenset[str] | No
                 security_types is not None and security.security_type not in security_types
             ):
                 continue  # projected key with no Django security (defensive)
-            key = (security.id, folio_by_num.get(core.folio_number or ""))
+            key = (security.id, investor.id, folio_by_num.get(core.folio_number or ""))
             rec = txn_keys.setdefault(key, {"security": security, "core": [], "cash": []})
             rec["core"].append((core.date, core))
             rec["cash"].append((core.date, core.type.value, _txn_cash(core)))
-    hold_keys: dict[tuple[int, int | None], dict] = {}
+    hold_keys: dict[tuple[int, int, int | None], dict] = {}
     for investor in investors:
         for holding in investor.holdings.select_related("security", "folio"):
             if security_types is not None and holding.security.security_type not in security_types:
                 continue
-            key = (holding.security_id, holding.folio_id)
+            key = (holding.security_id, investor.id, holding.folio_id)
             rec = hold_keys.setdefault(key, {"security": holding.security, "rows": []})
             rec["rows"].append(holding)
     return txn_keys, hold_keys
 
 
-def _merged_reductions(investors: list[Investor]) -> dict[str, list]:
-    """Union of the investors' demerger cost reductions, keyed by security identity."""
-    merged: dict[str, list] = {}
-    for investor in investors:
-        for ident, events in demerger_reductions(investor).items():
-            merged.setdefault(ident, []).extend(events)
-    return merged
-
-
 def _positions_asof(
-    txn_keys: dict, hold_keys: dict, as_of: date, reductions: dict[str, list] | None = None
+    txn_keys: dict, hold_keys: dict, as_of: date, reductions: dict[int, dict] | None = None
 ) -> dict[int, list]:
     """Net units + invested capital per security as-of ``as_of``.
 
@@ -1178,14 +1195,16 @@ def _positions_asof(
     """
     reductions = reductions or {}
     agg: dict[int, list] = {}
-    for (sec_id, _folio_id), rec in txn_keys.items():
+    for (sec_id, investor_id, _folio_id), rec in txn_keys.items():
         cores = [core for (txn_date, core) in rec["core"] if txn_date <= as_of]
         if not cores:
             continue  # ledger-managed folio, but nothing acquired yet as-of date
         sec = rec["security"]
         ident = sec.isin or sec.symbol or sec.name
         # Only demergers on/before the date reduce the basis of the units held then.
-        sec_reductions = [(ex, by) for (ex, by) in reductions.get(ident, []) if ex <= as_of]
+        sec_reductions = [
+            (ex, by) for ex, by in reductions.get(investor_id, {}).get(ident, []) if ex <= as_of
+        ]
         try:
             fifo = apply_fifo(cores, demerger_reductions=sec_reductions)
             units, invested = fifo.balance, fifo.invested
@@ -1197,8 +1216,8 @@ def _positions_asof(
         slot = agg.setdefault(sec_id, [rec["security"], _ZERO, _ZERO])
         slot[1] += units
         slot[2] += invested
-    for (sec_id, folio_id), rec in hold_keys.items():
-        if (sec_id, folio_id) in txn_keys:
+    for (sec_id, investor_id, folio_id), rec in hold_keys.items():
+        if (sec_id, investor_id, folio_id) in txn_keys:
             continue  # a ledger owns this folio; snapshot would double-count
         rows = [h for h in rec["rows"] if h.as_of_date <= as_of]
         if not rows:
@@ -1457,8 +1476,19 @@ def family_value_series(
 ) -> list[dict]:
     """Family-wide net-worth time series — sum of the members' persisted day-wise
     values by date."""
-    member_ids = list(family.investors.values_list("id", flat=True))
-    return _series_from_stored(member_ids, from_, to, granularity)
+    members = family.investors.filter(owned_by_id=family.owned_by_id)
+    member_ids = list(members.values_list("id", flat=True))
+    # Members that have never had a ledger need no stored rows (their snapshot
+    # is intentionally omitted). Keep a lagging member from creating a false
+    # drop in the combined value while the scheduler catches up.
+    latest_dates = list(
+        InvestorValue.objects.filter(investor_id__in=member_ids)
+        .values("investor_id")
+        .annotate(last=Max("date"))
+        .values_list("last", flat=True)
+    )
+    cutoff = min([to, *latest_dates])
+    return _series_from_stored(member_ids, from_, cutoff, granularity)
 
 
 def compute_portfolio_xirr(
@@ -1479,6 +1509,8 @@ def compute_portfolio_xirr(
     flows: list[tuple[date, Decimal]] = []
     for rec in txn_keys.values():
         for txn_date, ttype, cash in rec["cash"]:
+            if txn_date > as_of:
+                continue
             if ttype in _BUY_TYPES:
                 flows.append((txn_date, cash))  # capital invested (positive in)
             elif ttype in _SELL_TYPES:

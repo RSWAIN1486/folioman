@@ -198,7 +198,8 @@ const rows = computed<ClassRow[]>(() => {
 .row.teaser {
   width: 100%;
   background: none;
-  border-left: none;
+  border: 0;
+  border-top: 1px solid var(--fm-border-subtle);
   font: inherit;
   cursor: pointer;
   color: var(--fm-text-muted);
@@ -221,6 +222,44 @@ const rows = computed<ClassRow[]>(() => {
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--p-primary-color, var(--fm-verified));
+}
+
+@media (max-width: 640px) {
+  .row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'swatch name value arrow' '. meta return arrow';
+    gap: 0.25rem 0.5rem;
+    padding-inline: var(--fm-space-3);
+    text-align: left;
+  }
+  .swatch {
+    grid-area: swatch;
+  }
+  .name {
+    grid-area: name;
+  }
+  .value {
+    grid-area: value;
+    text-align: right;
+  }
+  .meta {
+    grid-area: meta;
+  }
+  .ret {
+    grid-area: return;
+    justify-self: end;
+    min-width: 0;
+  }
+  .chev {
+    grid-area: arrow;
+  }
+  .spacer {
+    display: none;
+  }
+  .vote-hint {
+    grid-area: value;
+  }
 }
 
 .more-pop {

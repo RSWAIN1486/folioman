@@ -26,4 +26,10 @@ describe('buildDataZoom', () => {
     })
     expect(slider).toMatchObject({ type: 'slider', filterMode: 'filter' })
   })
+
+  it('releases single-finger plot drags for page scrolling and enlarges the slider', () => {
+    const [inside, slider] = buildDataZoom(tokens, true)
+    expect(inside).toMatchObject({ moveOnMouseMove: false, preventDefaultMouseMove: false })
+    expect(slider).toMatchObject({ height: 34, handleSize: '100%', showDetail: false })
+  })
 })

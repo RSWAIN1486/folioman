@@ -2,27 +2,18 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import Button from 'primevue/button'
-import Select from 'primevue/select'
 import IntegrityHealthCard from '@/components/IntegrityHealthCard.vue'
 import DeltaChip from '@/components/DeltaChip.vue'
+import PortfolioAllocation from '@/components/PortfolioAllocation.vue'
+import PortfolioStats from '@/components/PortfolioStats.vue'
 import AssetClassSummary from '@/views/dashboard/AssetClassSummary.vue'
-import {
-  useDashboard,
-  type DashboardAsset,
-  type PeriodReturn,
-  type RangeKey,
-  type ReturnWindowKey,
-} from '@/composables/useDashboard'
-import { RANGES, rampColor } from '@/utils/portfolio'
+import { useDashboard, type DashboardAsset, type RangeKey } from '@/composables/useDashboard'
+import { RANGES, portfolioRanges, rampColor } from '@/utils/portfolio'
 import { useCountUp } from '@/composables/useCountUp'
 import { useMetaStore } from '@/stores/meta'
 import { useRosterStore } from '@/stores/roster'
 import { useUiStore, type AllocationGroup } from '@/stores/ui'
-import { formatInr, formatInrCompact, formatPercent } from '@/utils/format'
-
-const AllocationDonut = defineAsyncComponent(
-  () => import('@/components/charts/AllocationDonut.vue'),
-)
+import { formatInr, formatInrCompact } from '@/utils/format'
 const PortfolioValueChart = defineAsyncComponent(
   () => import('@/components/charts/PortfolioValueChart.vue'),
 )
@@ -101,8 +92,10 @@ const valueLabel = computed(() =>
       : 'Net worth',
 )
 const showRefreshButton = computed(() => meta.loaded && !meta.readOnly)
-const returnCardClass = computed(() => selectedReturn.value?.direction ?? 'flat')
-const allTimeReturnClass = computed(() => allTimeReturn.value?.direction ?? 'flat')
+const allocationGroup = computed({
+  get: () => ui.allocationGroup,
+  set: (group: AllocationGroup) => ui.setAllocationGroup(group),
+})
 
 // Axis tick density follows the active range's sampling (see RANGES).
 const valueGranularity = computed(() => RANGES[range.value].granularity)
@@ -119,16 +112,6 @@ const integrityTo = computed(() => ({
   name: 'integrity',
   params: { investorId: investorId.value },
 }))
-
-const ranges: { label: string; value: RangeKey }[] = [
-  { label: '1M', value: '1M' },
-  { label: '3M', value: '3M' },
-  { label: '6M', value: '6M' },
-  { label: '1Y', value: '1Y' },
-  { label: '3Y', value: '3Y' },
-  { label: '5Y', value: '5Y' },
-  { label: 'All', value: 'All' },
-]
 
 // Hero net worth counts up. XIRR is the money-weighted annualized headline (no CAGR:
 // it assumes a single lump sum, wrong for a multi-cashflow SIP portfolio).
@@ -159,72 +142,13 @@ const periodReturn = computed<{ amount: number; pct: number } | null>(() => {
   return { amount: end - start, pct: ((end - start) / start) * 100 }
 })
 
-const allocationGroups: { label: string; value: AllocationGroup }[] = [
-  { label: 'Funds', value: 'fund' },
-  { label: 'Equity/Debt', value: 'category' },
-  { label: 'Invested by year', value: 'year-invested' },
-  { label: 'Returns by year', value: 'year-returns' },
-]
-const allocationData = computed(() => {
-  switch (ui.allocationGroup) {
-    case 'fund':
-      return asset.value === 'stocks'
-        ? summary.value.holdings
-            .filter((h) => (h.invested ?? 0) > 0)
-            .map((h, i) => ({ name: h.name, value: h.invested ?? 0, color: rampColor(i) }))
-        : summary.value.allocationByFund
-    case 'category':
-      return summary.value.allocationByCategory
-    case 'year-invested':
-      return investedByYear.value
-    case 'year-returns':
-      return returnsByYear.value
-  }
-})
-const allocationHasData = computed(() => allocationData.value.some((slice) => slice.value !== 0))
-const allocationCenter = computed(() =>
-  ui.allocationGroup === 'year-invested'
-    ? formatInr(allTimeInvested.value)
-    : formatInrCompact(allocationData.value.reduce((sum, slice) => sum + slice.value, 0)),
+const funds = computed(() =>
+  asset.value === 'stocks'
+    ? summary.value.holdings
+        .filter((h) => (h.invested ?? 0) > 0)
+        .map((h, i) => ({ name: h.name, value: h.invested ?? 0, color: rampColor(i) }))
+    : summary.value.allocationByFund,
 )
-const allocationCenterCaption = computed(() => {
-  if (ui.allocationGroup === 'year-invested') return 'Net invested'
-  if (ui.allocationGroup === 'year-returns') return 'Net return'
-  return undefined
-})
-const allocationDescription = computed(() => {
-  if (ui.allocationGroup === 'year-invested')
-    return 'Buys and transfers in minus withdrawals and cash dividends, by calendar year. Slice sizes show magnitude.'
-  if (ui.allocationGroup === 'year-returns')
-    return 'Gain or loss after accounting for cash flows, by calendar year. Slice sizes show magnitude; the center shows net return.'
-  return ''
-})
-const allocationEmpty = computed(() => {
-  switch (ui.allocationGroup) {
-    case 'fund':
-      return asset.value === 'stocks'
-        ? 'No stocks with a known invested amount.'
-        : 'No mutual funds with a known invested amount.'
-    case 'category':
-      return 'No equity or debt allocation data.'
-    case 'year-invested':
-      return 'No yearly net investment to show.'
-    case 'year-returns':
-      return valuationReady.value
-        ? 'No yearly gains or losses to show yet.'
-        : 'Waiting for portfolio valuations.'
-  }
-})
-
-function formatSignedInr(value: number): string {
-  const body = formatInr(Math.abs(value))
-  return `${value > 0 ? '+' : value < 0 ? '−' : ''}${body}`
-}
-
-function formatReturnRate(ret: PeriodReturn): string | null {
-  if (ret.percent === null) return null
-  return `${formatPercent(ret.percent)}${ret.annualized ? ' p.a.' : ''}`
-}
 </script>
 
 <template>
@@ -295,11 +219,12 @@ function formatReturnRate(ret: PeriodReturn): string | null {
           v-if="loadCharts && summary.valueSeries?.length"
           class="hero-range"
           :model-value="range"
-          :options="ranges"
+          :options="portfolioRanges"
           option-label="label"
           option-value="value"
           :allow-empty="false"
           size="small"
+          aria-label="Chart date range"
           @update:model-value="(v: RangeKey | null) => v && setRange(v)"
         />
         <span v-else class="range-placeholder" aria-hidden="true" />
@@ -354,107 +279,33 @@ function formatReturnRate(ret: PeriodReturn): string | null {
       <div v-else class="chart-placeholder value-placeholder" aria-hidden="true" />
     </article>
 
-    <!-- Headline metrics strip. -->
-    <section v-if="!loading" class="card stat-strip">
-      <div class="stat">
-        <span class="eyebrow">XIRR</span>
-        <DeltaChip
-          v-if="summary.xirr !== null"
-          :percent="summary.xirr"
-          :value="summary.xirr"
-          size="md"
-        />
-        <span v-else class="kpi-na">Needs more history</span>
-      </div>
-      <div class="stat stat-return">
-        <Select
-          class="return-window"
-          :model-value="returnWindow"
-          :options="returnWindowOptions"
-          option-label="label"
-          option-value="value"
-          size="small"
-          @update:model-value="(v: ReturnWindowKey | null) => v && setReturnWindow(v)"
-        />
-        <div v-if="selectedReturn" class="window-return" :class="returnCardClass">
-          <span class="window-return-amount">{{ formatSignedInr(selectedReturn.amount) }}</span>
-          <span v-if="formatReturnRate(selectedReturn)" class="window-return-rate">
-            {{ formatReturnRate(selectedReturn) }}
-          </span>
-          <span v-else class="window-return-rate muted">
-            {{ selectedReturn.annualized ? 'p.a. unavailable' : 'Rate unavailable' }}
-          </span>
-        </div>
-        <span v-else class="kpi-na">Needs more history</span>
-      </div>
-      <div class="stat stat-return">
-        <span class="eyebrow">All-time invested</span>
-        <span v-if="allTimeInvested !== null" class="kpi-val">{{
-          formatInr(allTimeInvested)
-        }}</span>
-        <span v-else class="kpi-na">Needs transaction history</span>
-        <span class="kpi-na">Net of withdrawals</span>
-      </div>
-      <div class="stat stat-return">
-        <span class="eyebrow">All-time returns</span>
-        <div v-if="allTimeReturn" class="window-return" :class="allTimeReturnClass">
-          <span class="window-return-amount">{{ formatSignedInr(allTimeReturn.amount) }}</span>
-          <span v-if="formatReturnRate(allTimeReturn)" class="window-return-rate">
-            {{ formatReturnRate(allTimeReturn) }}
-          </span>
-          <span v-else class="window-return-rate muted">Rate unavailable</span>
-        </div>
-        <span v-else class="kpi-na">Needs more history</span>
-      </div>
-      <div class="stat">
-        <span class="eyebrow">Holdings</span>
-        <span class="kpi-val">{{ summary.holdingsCount }}</span>
-      </div>
-    </section>
+    <PortfolioStats
+      v-if="!loading"
+      :xirr="summary.xirr"
+      :holdings-count="summary.holdingsCount"
+      :return-window="returnWindow"
+      :return-window-options="returnWindowOptions"
+      :selected-return="selectedReturn"
+      :all-time-invested="allTimeInvested"
+      :all-time-return="allTimeReturn"
+      @change-period="setReturnWindow"
+    />
 
     <!-- Allocation + data integrity. -->
     <div class="bento">
-      <article class="span-8 card chart-card">
-        <div class="chart-head">
-          <h2>Allocation</h2>
-          <SelectButton
-            v-if="loadCharts"
-            class="allocation-tabs"
-            aria-label="Allocation view"
-            :model-value="ui.allocationGroup"
-            :options="
-              allocationGroups.map((group) =>
-                group.value === 'fund' && asset === 'stocks'
-                  ? { ...group, label: 'Stocks' }
-                  : group,
-              )
-            "
-            option-label="label"
-            option-value="value"
-            :allow-empty="false"
-            size="small"
-            @update:model-value="(v: AllocationGroup | null) => v && ui.setAllocationGroup(v)"
-          />
-        </div>
-        <p v-if="loadCharts && allocationDescription" class="allocation-description">
-          {{ allocationDescription }}
-        </p>
-        <div
-          v-if="!loadCharts || loading"
-          class="chart-placeholder donut-placeholder"
-          aria-hidden="true"
-        />
-        <AllocationDonut
-          v-else-if="allocationHasData"
-          :data="allocationData"
-          :center-label="allocationCenter"
-          :center-caption="allocationCenterCaption"
-          :negative-slice-label="
-            ui.allocationGroup === 'year-invested' ? 'net withdrawal' : undefined
-          "
-        />
-        <p v-else class="allocation-empty">{{ allocationEmpty }}</p>
-      </article>
+      <PortfolioAllocation
+        v-model="allocationGroup"
+        class="span-8"
+        :fund-label="asset === 'stocks' ? 'Stocks' : 'Funds'"
+        :funds="funds"
+        :categories="summary.allocationByCategory"
+        :invested-by-year="investedByYear"
+        :returns-by-year="returnsByYear"
+        :all-time-invested="allTimeInvested"
+        :valuation-ready="valuationReady"
+        :load-charts="loadCharts"
+        :loading="loading"
+      />
 
       <IntegrityHealthCard class="span-4" :rollup="rollup" :review-to="integrityTo" />
     </div>
@@ -593,93 +444,6 @@ function formatReturnRate(ret: PeriodReturn): string | null {
   max-width: 100%;
 }
 
-/* ---- stat strip ---- */
-.stat-strip {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: var(--fm-space-4);
-  padding: var(--fm-space-4) var(--fm-space-5);
-}
-.stat {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  align-items: flex-start;
-  padding-left: var(--fm-space-4);
-  border-left: 1px solid var(--fm-border-subtle);
-}
-.stat:first-child {
-  padding-left: 0;
-  border-left: none;
-}
-.stat-return {
-  gap: 0.55rem;
-}
-.return-window {
-  width: min(100%, 11rem);
-}
-.window-return {
-  display: flex;
-  align-items: baseline;
-  gap: 0.65rem;
-  flex-wrap: wrap;
-  font-variant-numeric: tabular-nums;
-}
-.window-return-amount {
-  font-size: 1.05rem;
-  font-weight: 700;
-}
-.window-return-rate {
-  font-size: 0.95rem;
-  font-weight: 600;
-}
-.window-return.gain {
-  color: var(--fm-gain);
-}
-.window-return.loss {
-  color: var(--fm-loss);
-}
-.window-return.flat {
-  color: var(--fm-text-subtle);
-}
-.kpi-val {
-  font-size: 1.25rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.kpi-na {
-  font-size: 0.6875rem;
-  color: var(--fm-text-subtle);
-}
-
-/* ---- charts ---- */
-.chart-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--fm-space-2) var(--fm-space-3);
-  flex-wrap: wrap;
-  margin-bottom: var(--fm-space-2);
-}
-.chart-head h2 {
-  margin: 0;
-}
-.allocation-tabs {
-  max-width: 100%;
-  flex-wrap: wrap;
-}
-.allocation-description,
-.allocation-empty {
-  color: var(--fm-text-muted);
-  font-size: 0.8125rem;
-  margin: 0;
-}
-.allocation-empty {
-  display: grid;
-  place-items: center;
-  height: 260px;
-  text-align: center;
-}
 .range-placeholder {
   display: block;
   width: 8.5rem;
@@ -698,9 +462,6 @@ function formatReturnRate(ret: PeriodReturn): string | null {
       transparent 100%
     ),
     var(--fm-surface-raised);
-}
-.donut-placeholder {
-  height: 260px;
 }
 .value-placeholder {
   height: 320px;
@@ -766,16 +527,26 @@ function formatReturnRate(ret: PeriodReturn): string | null {
   .card {
     padding: var(--fm-space-4);
   }
-  .stat-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--fm-space-4) var(--fm-space-3);
-  }
-  .stat:nth-child(odd) {
-    padding-left: 0;
-    border-left: none;
-  }
   .hero-value {
     font-size: 2.2rem;
+  }
+  .hero-range,
+  .asset-filter {
+    width: 100%;
+  }
+  .hero-range :deep(.p-togglebutton),
+  .asset-filter :deep(.p-togglebutton) {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    padding-inline: 0.125rem;
+  }
+  .hero-range :deep(.p-togglebutton-content),
+  .asset-filter :deep(.p-togglebutton-content) {
+    padding-inline: 0.125rem;
+  }
+  .hero-period {
+    flex-wrap: wrap;
   }
 }
 </style>

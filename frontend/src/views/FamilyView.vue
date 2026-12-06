@@ -4,17 +4,16 @@ import { useRoute, useRouter } from 'vue-router'
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
 import Message from 'primevue/message'
-import MetricCard from '@/components/MetricCard.vue'
 import DeltaChip from '@/components/DeltaChip.vue'
+import IntegrityHealthCard from '@/components/IntegrityHealthCard.vue'
+import PortfolioAllocation from '@/components/PortfolioAllocation.vue'
+import PortfolioStats from '@/components/PortfolioStats.vue'
 import { useFamilyDashboard, type RangeKey } from '@/composables/useFamilyDashboard'
-import { RANGES } from '@/utils/portfolio'
+import { RANGES, portfolioRanges } from '@/utils/portfolio'
 import { useRosterStore } from '@/stores/roster'
-import { useUiStore } from '@/stores/ui'
-import { formatInr } from '@/utils/format'
+import { useUiStore, type AllocationGroup } from '@/stores/ui'
+import { formatInr, formatInrCompact } from '@/utils/format'
 
-const AllocationDonut = defineAsyncComponent(
-  () => import('@/components/charts/AllocationDonut.vue'),
-)
 const PortfolioValueChart = defineAsyncComponent(
   () => import('@/components/charts/PortfolioValueChart.vue'),
 )
@@ -57,16 +56,43 @@ const familyId = computed(() => {
 })
 const familyName = computed(() => roster.familyName(familyId.value) ?? 'Family')
 
-const { summary, members, range, setRange, valuationReady } = useFamilyDashboard(familyId)
+const {
+  summary,
+  members,
+  loading,
+  range,
+  setRange,
+  valuationReady,
+  valueWindow,
+  valueMarkers,
+  returnWindow,
+  returnWindowOptions,
+  setReturnWindow,
+  selectedReturn,
+  allTimeInvested,
+  allTimeReturn,
+  investedByYear,
+  returnsByYear,
+  allocationByFund,
+  allocationByCategory,
+  rollup,
+} = useFamilyDashboard(familyId)
 
 // Axis tick density follows the range's sampling (see RANGES).
 const valueGranularity = computed(() => RANGES[range.value].granularity)
 
-const ranges: { label: string; value: RangeKey }[] = [
-  { label: '6M', value: '6M' },
-  { label: '1Y', value: '1Y' },
-  { label: 'All', value: 'All' },
-]
+const allocationGroup = ref<AllocationGroup>('fund')
+
+function holdersLabel(ids: number[]): string {
+  const names = ids.map((id) => roster.investorName(id)).filter(Boolean)
+  const shared =
+    ids.length === 2 && summary.value.investorCount === 2
+      ? 'Both investors'
+      : ids.length > 1 && ids.length === summary.value.investorCount
+        ? 'All investors'
+        : 'Held by'
+  return names.length ? `${shared}: ${names.join(', ')}` : ''
+}
 
 function openInvestor(investorId: number): void {
   ui.selectInvestor(investorId)
@@ -83,73 +109,92 @@ function openInvestor(investorId: number): void {
       </div>
     </header>
 
-    <Message severity="info" :closable="false" class="tax-note">
-      Capital-gains worksheets are per-investor — each PAN files its own return. Switch to a
-      specific investor to download theirs.
-    </Message>
+    <article ref="chartRegion" class="card">
+      <div class="chart-head">
+        <div class="hero-net">
+          <h2>Combined value</h2>
+          <p class="hero-value">{{ loading ? '—' : formatInrCompact(summary.total) }}</p>
+          <p v-if="!loading" class="hero-exact">{{ formatInr(summary.total) }}</p>
+          <p v-if="!loading && summary.valueSeries.length" class="muted hero-invested">
+            Invested {{ formatInrCompact(summary.invested) }}
+          </p>
+        </div>
+        <SelectButton
+          v-if="loadCharts && summary.valueSeries.length"
+          class="hero-range"
+          :model-value="range"
+          :options="portfolioRanges"
+          option-label="label"
+          option-value="value"
+          :allow-empty="false"
+          size="small"
+          aria-label="Chart date range"
+          @update:model-value="(v: RangeKey | null) => v && setRange(v)"
+        />
+        <span v-else class="range-placeholder" aria-hidden="true" />
+      </div>
+      <PortfolioValueChart
+        v-if="loadCharts && summary.valueSeries.length"
+        :key="familyId"
+        :data="summary.valueSeries"
+        :markers="valueMarkers"
+        :granularity="valueGranularity"
+        :window="valueWindow"
+      />
+      <div
+        v-else-if="loading || !loadCharts || !valuationReady"
+        class="chart-placeholder value-placeholder"
+        aria-hidden="true"
+      />
+      <p v-else class="chart-progress">
+        No day-wise history yet. Snapshot-only holdings count toward combined value but not the
+        trend.
+      </p>
+      <template v-if="!valuationReady">
+        <p class="chart-progress">
+          Family valuation is catching up. Returns will appear when all members are up to date.
+          <RouterLink class="navs-link" :to="{ name: 'settings', params: { tab: 'navs' } }"
+            >Check NAV freshness →</RouterLink
+          >
+        </p>
+      </template>
+    </article>
+
+    <PortfolioStats
+      v-if="!loading"
+      :xirr="summary.xirr"
+      :holdings-count="summary.holdingsCount"
+      :return-window="returnWindow"
+      :return-window-options="returnWindowOptions"
+      :selected-return="selectedReturn"
+      :all-time-invested="allTimeInvested"
+      :all-time-return="allTimeReturn"
+      @change-period="setReturnWindow"
+    />
 
     <div class="bento">
-      <MetricCard
-        class="span-6 hero-card"
-        label="Combined value"
-        :value="summary.total"
-        :delta-amount="summary.dayChangeAmount ?? undefined"
-        :delta-percent="summary.dayChangePercent ?? undefined"
-        hero
-        count-up
+      <PortfolioAllocation
+        v-model="allocationGroup"
+        class="span-8"
+        :funds="allocationByFund"
+        :categories="allocationByCategory"
+        :invested-by-year="investedByYear"
+        :returns-by-year="returnsByYear"
+        :all-time-invested="allTimeInvested"
+        :valuation-ready="valuationReady"
+        :load-charts="loadCharts"
+        :loading="loading"
       />
-      <MetricCard
-        class="span-2"
-        label="XIRR (annualised)"
-        :value="summary.xirr"
-        format="percent"
-        :display="summary.xirr === null ? '—' : undefined"
+      <IntegrityHealthCard
+        class="span-4"
+        :rollup="rollup"
+        :review-to="
+          members.length
+            ? { name: 'family', params: { familyId }, hash: '#family-members' }
+            : undefined
+        "
+        review-label="Members"
       />
-      <MetricCard class="span-2" label="Investors" :value="summary.investorCount" format="raw" />
-      <MetricCard class="span-2" label="Folios" :value="summary.folioCount" format="raw" />
-
-      <article ref="chartRegion" class="span-4 card chart-card">
-        <h2>Allocation</h2>
-        <AllocationDonut
-          v-if="loadCharts"
-          :data="summary.allocation"
-          :center-label="formatInr(summary.total)"
-        />
-        <div v-else class="chart-placeholder donut-placeholder" aria-hidden="true" />
-      </article>
-
-      <article class="span-8 card chart-card">
-        <div class="chart-head">
-          <h2>Combined value</h2>
-          <SelectButton
-            v-if="valuationReady && loadCharts"
-            :model-value="range"
-            :options="ranges"
-            option-label="label"
-            option-value="value"
-            :allow-empty="false"
-            size="small"
-            @update:model-value="(v: RangeKey | null) => v && setRange(v)"
-          />
-          <span v-else class="range-placeholder" aria-hidden="true" />
-        </div>
-        <template v-if="!valuationReady">
-          <div class="chart-placeholder value-placeholder" aria-hidden="true" />
-          <p class="chart-progress">
-            Portfolio valuation in progress — refresh in a bit. Showing values as of the latest
-            statements meanwhile.
-            <RouterLink class="navs-link" :to="{ name: 'settings', params: { tab: 'navs' } }"
-              >Check NAV freshness →</RouterLink
-            >
-          </p>
-        </template>
-        <PortfolioValueChart
-          v-else-if="loadCharts"
-          :data="summary.valueSeries"
-          :granularity="valueGranularity"
-        />
-        <div v-else class="chart-placeholder value-placeholder" aria-hidden="true" />
-      </article>
 
       <article class="span-7 card">
         <h2>Top holdings</h2>
@@ -165,13 +210,21 @@ function openInvestor(investorId: number): void {
               <div class="holding-name">
                 <span>{{ data.name }}</span>
                 <small>{{ data.assetClass }}</small>
+                <span v-if="data.investorIds.length" class="holding-owners">{{
+                  holdersLabel(data.investorIds)
+                }}</span>
               </div>
             </template>
           </Column>
           <Column header="Value" class="num" header-class="num">
-            <template #body="{ data }">{{ formatInr(data.value) }}</template>
+            <template #body="{ data }">
+              {{ formatInr(data.value) }}
+              <div v-if="data.returnPct !== null" class="holding-phone-return">
+                <DeltaChip :percent="data.returnPct" :value="data.returnPct" size="sm" />
+              </div>
+            </template>
           </Column>
-          <Column header="Return" class="num" header-class="num">
+          <Column header="Return" class="num holding-return" header-class="num holding-return">
             <template #body="{ data }">
               <DeltaChip
                 v-if="data.returnPct !== null"
@@ -186,8 +239,11 @@ function openInvestor(investorId: number): void {
         <div v-else class="table-placeholder" aria-hidden="true" />
       </article>
 
-      <article class="span-5 card">
+      <article id="family-members" class="span-5 card">
         <h2>Members</h2>
+        <p class="muted member-count">
+          {{ summary.investorCount }} investors · {{ summary.folioCount }} folios
+        </p>
         <ul class="members">
           <li v-for="m in members" :key="m.id">
             <button type="button" class="member" @click="openInvestor(m.id)">
@@ -195,11 +251,20 @@ function openInvestor(investorId: number): void {
               <span class="member-total">{{ formatInr(m.totalInr) }}</span>
               <i class="pi pi-angle-right" aria-hidden="true" />
             </button>
+            <RouterLink
+              class="member-review"
+              :to="{ name: 'integrity', params: { investorId: m.id } }"
+            >
+              Review data integrity
+            </RouterLink>
           </li>
           <li v-if="!members.length" class="muted empty">No investors in this family yet.</li>
         </ul>
       </article>
     </div>
+    <Message severity="info" :closable="false" class="tax-note">
+      Capital-gains worksheets are per investor. Open a member's portfolio to download theirs.
+    </Message>
   </section>
 </template>
 
@@ -209,11 +274,11 @@ function openInvestor(investorId: number): void {
   max-width: var(--fm-content-max);
   margin: 0 auto;
   width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-space-5);
 }
 
-.page-head {
-  margin-bottom: var(--fm-space-4);
-}
 .page-head h1 {
   margin: 0;
   font-size: 1.5rem;
@@ -222,9 +287,6 @@ function openInvestor(investorId: number): void {
 .page-head .sub {
   margin: 0.15rem 0 0;
   color: var(--fm-text-muted);
-}
-.tax-note {
-  margin-bottom: var(--fm-space-5);
 }
 .muted {
   color: var(--fm-text-muted);
@@ -237,17 +299,11 @@ function openInvestor(investorId: number): void {
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: var(--fm-space-5);
 }
-.span-2 {
-  grid-column: span 2;
-}
 .span-4 {
   grid-column: span 4;
 }
 .span-5 {
   grid-column: span 5;
-}
-.span-6 {
-  grid-column: span 6;
 }
 .span-7 {
   grid-column: span 7;
@@ -275,12 +331,30 @@ function openInvestor(investorId: number): void {
 }
 .chart-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--fm-space-3);
   margin-bottom: var(--fm-space-2);
 }
 .chart-head h2 {
   margin: 0;
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fm-text-muted);
+}
+.hero-value {
+  margin: 0.25rem 0 0;
+  font-size: 2.6rem;
+  line-height: 1.04;
+  font-weight: 700;
+}
+.hero-exact,
+.hero-invested {
+  font-size: 0.8125rem;
+  margin: 0.3rem 0 0;
+  color: var(--fm-text-muted);
 }
 .range-placeholder {
   display: block;
@@ -300,9 +374,6 @@ function openInvestor(investorId: number): void {
       transparent 100%
     ),
     var(--fm-surface-raised);
-}
-.donut-placeholder {
-  height: 260px;
 }
 .value-placeholder {
   height: 280px;
@@ -338,11 +409,25 @@ function openInvestor(investorId: number): void {
   display: flex;
   flex-direction: column;
 }
+.holding-phone-return {
+  display: none;
+}
 .holding-name small {
   color: var(--fm-text-muted);
   font-size: 0.6875rem;
   text-transform: uppercase;
   letter-spacing: 0.03em;
+}
+.holding-owners,
+.member-count,
+.member-review {
+  color: var(--fm-text-muted);
+  font-size: 0.8125rem;
+}
+.member-review {
+  display: inline-block;
+  padding: 0.375rem var(--fm-space-3);
+  color: var(--p-primary-color);
 }
 :deep(.holdings .num) {
   text-align: right;
@@ -394,23 +479,11 @@ function openInvestor(investorId: number): void {
   padding: var(--fm-space-2) 0;
 }
 
-/* Tablet: charts + tables go full width, but the three small metric cards
-   (XIRR / Investors / Folios) stay in a row beside each other. */
 @media (max-width: 1024px) {
   .span-4,
   .span-5,
-  .span-6,
   .span-7,
   .span-8 {
-    grid-column: span 12;
-  }
-  .span-2 {
-    grid-column: span 4;
-  }
-}
-/* Phone: everything stacks to a single column. */
-@media (max-width: 560px) {
-  .span-2 {
     grid-column: span 12;
   }
 }
@@ -418,12 +491,39 @@ function openInvestor(investorId: number): void {
 @media (max-width: 640px) {
   .family {
     padding: var(--fm-space-4);
+    gap: var(--fm-space-4);
   }
   .bento {
     gap: var(--fm-space-4);
   }
   .card {
     padding: var(--fm-space-4);
+  }
+  .hero-value {
+    font-size: 2.2rem;
+  }
+  .hero-range {
+    width: 100%;
+  }
+  .hero-range :deep(.p-togglebutton) {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    padding-inline: 0.125rem;
+  }
+  .hero-range :deep(.p-togglebutton-content) {
+    padding-inline: 0.125rem;
+  }
+  .holdings :deep(.holding-return) {
+    display: none;
+  }
+  .holding-name,
+  .member-name {
+    overflow-wrap: anywhere;
+  }
+  .holding-phone-return {
+    display: block;
+    margin-top: 0.25rem;
   }
 }
 </style>

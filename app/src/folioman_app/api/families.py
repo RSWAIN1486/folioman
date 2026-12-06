@@ -13,14 +13,17 @@ from datetime import date
 from typing import Literal
 
 from django.db import IntegrityError, transaction
-from django.db.models import Count
+from django.db.models import Count, DecimalField, F, Sum
+from django.db.models.functions import Coalesce
 from django.utils import timezone
+from folioman_core.models import TransactionType
 from ninja import Query, Router, Status
 from ninja.errors import HttpError
 
 from folioman_app.api.auth import families_for, get_owned_family, investors_for
 from folioman_app.api.schemas import (
     FamilyAggregateOut,
+    FamilyCashActivityRow,
     FamilyCreateIn,
     FamilyDetailOut,
     FamilyIn,
@@ -29,7 +32,7 @@ from folioman_app.api.schemas import (
     ValuationStatusOut,
     ValueSeriesOut,
 )
-from folioman_app.models import Family
+from folioman_app.models import Family, Transaction
 from folioman_app.services.valuation import (
     build_family_aggregate,
     build_family_valuation_status,
@@ -104,6 +107,36 @@ def delete_family(request, family_id: int):
 def family_aggregate(request, family_id: int, as_of: date | None = None):
     family = get_owned_family(request, family_id)
     return build_family_aggregate(family, as_of or date.today())
+
+
+@router.get("/{family_id}/cash-activity", response=list[FamilyCashActivityRow])
+def family_cash_activity(request, family_id: int):
+    """Complete cash activity grouped by day and type, without statement details."""
+    family = get_owned_family(request, family_id)
+    cash_types = (
+        TransactionType.BUY,
+        TransactionType.SELL,
+        TransactionType.TRANSFER_IN,
+        TransactionType.TRANSFER_OUT,
+        TransactionType.DIVIDEND,
+    )
+    return list(
+        Transaction.objects.filter(
+            investor__family=family,
+            investor__owned_by=request.auth,
+            cost_basis_complete=True,
+            transaction_type__in=[kind.value for kind in cash_types],
+        )
+        .values("date", "transaction_type")
+        .annotate(
+            count=Count("id"),
+            cash=Sum(
+                Coalesce("amount", F("units") * F("nav_or_price"), output_field=DecimalField())
+            ),
+        )
+        .order_by("date", "transaction_type")
+        .values("date", "transaction_type", "count", amount=F("cash"))
+    )
 
 
 @router.get("/{family_id}/value-series", response=ValueSeriesOut)

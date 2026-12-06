@@ -452,6 +452,11 @@
       },
       "FamilyAggregateOut": {
         "properties": {
+          "acknowledged_count": {
+            "default": 0,
+            "title": "Acknowledged Count",
+            "type": "integer"
+          },
           "as_of": {
             "format": "date",
             "title": "As Of",
@@ -462,6 +467,13 @@
               "$ref": "#/components/schemas/AssetMixRow"
             },
             "title": "Asset Mix",
+            "type": "array"
+          },
+          "category_mix": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationBucket"
+            },
+            "title": "Category Mix",
             "type": "array"
           },
           "day_change_inr": {
@@ -483,6 +495,18 @@
           "folio_count": {
             "default": 0,
             "title": "Folio Count",
+            "type": "integer"
+          },
+          "holdings": {
+            "items": {
+              "$ref": "#/components/schemas/FamilyHoldingValueRow"
+            },
+            "title": "Holdings",
+            "type": "array"
+          },
+          "holdings_count": {
+            "default": 0,
+            "title": "Holdings Count",
             "type": "integer"
           },
           "integrity_unit_count": {
@@ -516,6 +540,11 @@
             "title": "Needs Attention Count",
             "type": "integer"
           },
+          "snapshot_count": {
+            "default": 0,
+            "title": "Snapshot Count",
+            "type": "integer"
+          },
           "stale_count": {
             "title": "Stale Count",
             "type": "integer"
@@ -527,7 +556,7 @@
           },
           "top_holdings": {
             "items": {
-              "$ref": "#/components/schemas/HoldingValueRow"
+              "$ref": "#/components/schemas/FamilyHoldingValueRow"
             },
             "title": "Top Holdings",
             "type": "array"
@@ -559,6 +588,36 @@
           "stale_count"
         ],
         "title": "FamilyAggregateOut",
+        "type": "object"
+      },
+      "FamilyCashActivityRow": {
+        "properties": {
+          "amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "transaction_type": {
+            "title": "Transaction Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "transaction_type",
+          "amount",
+          "count"
+        ],
+        "title": "FamilyCashActivityRow",
         "type": "object"
       },
       "FamilyCreateIn": {
@@ -616,6 +675,139 @@
           "investors"
         ],
         "title": "FamilyDetailOut",
+        "type": "object"
+      },
+      "FamilyHoldingValueRow": {
+        "properties": {
+          "amc": {
+            "default": "",
+            "title": "Amc",
+            "type": "string"
+          },
+          "category": {
+            "default": "",
+            "title": "Category",
+            "type": "string"
+          },
+          "day_change_inr": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Change Inr"
+          },
+          "day_change_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Change Pct"
+          },
+          "invested_inr": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invested Inr"
+          },
+          "investor_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Investor Ids",
+            "type": "array"
+          },
+          "latest_nav": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Nav"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Pct"
+          },
+          "security_id": {
+            "title": "Security Id",
+            "type": "integer"
+          },
+          "security_type": {
+            "title": "Security Type",
+            "type": "string"
+          },
+          "symbol": {
+            "default": "",
+            "title": "Symbol",
+            "type": "string"
+          },
+          "units": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Units",
+            "type": "string"
+          },
+          "value_inr": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Inr"
+          },
+          "xirr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xirr"
+          }
+        },
+        "required": [
+          "security_id",
+          "name",
+          "security_type",
+          "units",
+          "value_inr"
+        ],
+        "title": "FamilyHoldingValueRow",
         "type": "object"
       },
       "FamilyIn": {
@@ -3672,6 +3864,43 @@
           }
         },
         "summary": "Family Aggregate",
+        "tags": [
+          "families"
+        ]
+      }
+    },
+    "/api/families/{family_id}/cash-activity": {
+      "get": {
+        "description": "Complete cash activity grouped by day and type, without statement details.",
+        "operationId": "folioman_app_api_families_family_cash_activity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "family_id",
+            "required": true,
+            "schema": {
+              "title": "Family Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FamilyCashActivityRow"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Family Cash Activity",
         "tags": [
           "families"
         ]

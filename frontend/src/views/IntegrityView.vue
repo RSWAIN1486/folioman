@@ -696,24 +696,31 @@ function back(): void {
             </p>
             <div v-if="suggestionFor(row)" class="ca-preview">
               <p class="ca-preview-head">We’ll apply these on their original dates:</p>
-              <table class="ca-table">
-                <thead>
-                  <tr>
-                    <th>Ex-date</th>
-                    <th>Action</th>
-                    <th class="num">Shares before</th>
-                    <th class="num">Shares after</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="(e, i) in suggestionFor(row)!.events" :key="i">
-                    <td>{{ formatDate(e.exDate) }}</td>
-                    <td>{{ e.subject }}</td>
-                    <td class="num">{{ e.unitsBefore }}</td>
-                    <td class="num">{{ e.unitsAfter }}</td>
-                  </tr>
-                </tbody>
-              </table>
+              <div
+                class="ca-scroll"
+                tabindex="0"
+                role="region"
+                aria-label="Corporate actions preview"
+              >
+                <table class="ca-table">
+                  <thead>
+                    <tr>
+                      <th>Ex-date</th>
+                      <th>Action</th>
+                      <th class="num">Shares before</th>
+                      <th class="num">Shares after</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="(e, i) in suggestionFor(row)!.events" :key="i">
+                      <td>{{ formatDate(e.exDate) }}</td>
+                      <td>{{ e.subject }}</td>
+                      <td class="num">{{ e.unitsBefore }}</td>
+                      <td class="num">{{ e.unitsAfter }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
               <p v-if="suggestionFor(row)!.partial" class="ca-preview-note">
                 Clears the missing-buys gap; a residual difference from your holdings remains —
                 likely a merger or transfer to record separately.
@@ -837,7 +844,7 @@ function back(): void {
       v-model:visible="identityRemapVisible"
       header="Remap to new ISIN"
       modal
-      :style="{ width: '24rem' }"
+      :style="{ width: 'min(24rem, calc(100vw - 2rem))' }"
       @hide="identityRemapRow = null"
     >
       <p class="dialog-copy">
@@ -1063,6 +1070,9 @@ function back(): void {
   border-radius: var(--fm-radius-2, 6px);
   overflow: hidden;
 }
+.ca-scroll {
+  overflow-x: auto;
+}
 .ca-table th,
 .ca-table td {
   padding: 0.3rem 0.6rem;
@@ -1202,5 +1212,35 @@ function back(): void {
   font-size: 0.75rem;
   color: var(--fm-text-muted);
   line-height: 1.4;
+}
+@media (max-width: 640px) {
+  .integrity-page {
+    padding: var(--fm-space-4);
+  }
+  .toolbar :deep(.p-selectbutton) {
+    width: 100%;
+  }
+  .toolbar :deep(.p-togglebutton) {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 44px;
+    padding-inline: 0.125rem;
+  }
+  .toolbar :deep(.p-togglebutton-content) {
+    padding-inline: 0.25rem;
+    white-space: normal;
+  }
+  .row-main,
+  .sec-head {
+    flex-wrap: wrap;
+  }
+  .folio-num,
+  .sec-name {
+    overflow-wrap: anywhere;
+  }
+  .row-action {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
 }
 </style>

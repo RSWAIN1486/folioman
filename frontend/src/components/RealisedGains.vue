@@ -156,6 +156,7 @@ function holdingPeriod(acquired: string, sold: string): string {
       <h2>
         Realised gains <span class="count">{{ summaries.length }}</span>
       </h2>
+      <p v-if="summaries.length" class="phone-table-hint">Swipe the table to see all columns.</p>
       <DataTable
         v-if="summaries.length"
         v-model:expanded-rows="expandedRows"
@@ -163,7 +164,9 @@ function holdingPeriod(acquired: string, sold: string): string {
         data-key="key"
         class="gains-table"
         size="small"
-        :pt="{ table: { style: 'min-width: 48rem' } }"
+        :pt="{
+          tableContainer: { tabindex: 0, role: 'region', 'aria-label': 'Realised gains worksheet' },
+        }"
       >
         <Column :expander="true" class="exp-col" />
         <Column header="Holding">
@@ -206,7 +209,14 @@ function holdingPeriod(acquired: string, sold: string): string {
 
         <template #expansion="{ data }">
           <div class="lots">
-            <DataTable :value="data.lots" size="small" class="lots-table">
+            <DataTable
+              :value="data.lots"
+              size="small"
+              class="lots-table"
+              :pt="{
+                tableContainer: { tabindex: 0, role: 'region', 'aria-label': 'Capital gains lots' },
+              }"
+            >
               <Column header="Term">
                 <template #body="{ data: lot }">
                   <span class="term" :class="lot.term">{{
@@ -329,7 +339,16 @@ h2 {
 }
 
 .gains-table {
+  min-width: 0;
+}
+.gains-table :deep(.p-datatable-table-container) {
   overflow-x: auto;
+}
+.gains-table :deep(.p-datatable-table) {
+  min-width: 48rem;
+}
+.phone-table-hint {
+  display: none;
 }
 .gains-table small {
   color: var(--fm-text-subtle);
@@ -357,6 +376,33 @@ h2 {
 }
 :deep(.lots-table) {
   font-size: 0.8125rem;
+}
+@media (max-width: 640px) {
+  .phone-table-hint {
+    display: block;
+    color: var(--fm-text-muted);
+    font-size: 0.75rem;
+    margin: 0 0 var(--fm-space-2);
+  }
+  .gains-table :deep(.p-datatable-table) {
+    min-width: 38rem;
+    font-size: 0.8125rem;
+  }
+  .totals {
+    display: grid;
+    gap: var(--fm-space-2);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stat {
+    min-width: 0;
+    padding: var(--fm-space-3);
+  }
+  .stat:first-child {
+    grid-column: 1 / -1;
+  }
+  .stat .amount {
+    font-size: clamp(1rem, 5vw, 1.4rem);
+  }
 }
 
 .period {
