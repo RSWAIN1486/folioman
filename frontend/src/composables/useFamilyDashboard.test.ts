@@ -134,7 +134,7 @@ describe('useFamilyDashboard', () => {
     expect(vm.selectedReturn.value).toMatchObject({ amount: 80, annualized: false })
     expect(vm.investedByYear.value).toEqual([{ name: '2025', value: 4300 }])
     expect(vm.returnsByYear.value).toEqual([{ name: '2025', value: 3700 }])
-    expect(vm.allocationByFund.value[0]).toMatchObject({ name: 'Fund A', value: 5000 })
+    expect(vm.allocationByFund.value[0]).toMatchObject({ name: 'Fund A', value: 8000 })
     expect(vm.allocationByCategory.value[0]).toMatchObject({ name: 'Equity', value: 8000 })
     expect(vm.valueMarkers.value[0]).toMatchObject({ type: 'buy', count: 2 })
   })

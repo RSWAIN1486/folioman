@@ -18,6 +18,7 @@ import {
   assetColor,
   assetLabel,
   categoryColor,
+  fundValueSlices,
   num,
   portfolioValueWindow,
   rampColor,
@@ -90,7 +91,7 @@ export interface DashboardSummary {
   allocation: AllocationSlice[] // by asset class (the "All" view; MF-only for now)
   allocationByCategory: AllocationSlice[] // equity vs debt
   allocationByAmc: AllocationSlice[] // by fund house
-  allocationByFund: AllocationSlice[] // one slice per mutual fund, by invested amount
+  allocationByFund: AllocationSlice[] // by current mutual fund value
   valueSeries: ValuePoint[]
   // Every priced holding, mapped for the asset-class summary + the asset-class page.
   holdings: HoldingRow[]
@@ -414,15 +415,6 @@ export function useDashboard(investorId: Ref<number>) {
         .map(([label, value]) => ({ label, value_inr: String(value) }))
     }
 
-    // "Funds" donut: one slice per mutual fund, by INVESTED amount (cost basis),
-    // not market value. Holdings without a known cost basis (e.g. a
-    // snapshot-only import) can't contribute an invested figure, so they're out.
-    const mfInvestedRows: { label: string; value_inr: string }[] = []
-    for (const h of mfHoldings) {
-      if (h.invested_inr == null) continue
-      mfInvestedRows.push({ label: h.name, value_inr: h.invested_inr })
-    }
-
     return {
       netWorth,
       invested,
@@ -444,8 +436,7 @@ export function useDashboard(investorId: Ref<number>) {
       // Cap fund-house slices so the donut legend stays readable; the tail rolls
       // into a neutral "Others" slice (backend already orders buckets value-desc).
       allocationByAmc: toSlices(s.amc_mix ?? [], (_label, i) => rampColor(i), 6, shortAmc),
-      // Cap so a long fund tail never drowns the ring; the tail rolls into "Others".
-      allocationByFund: toSlices(mfInvestedRows, (_label, i) => rampColor(i), 8),
+      allocationByFund: fundValueSlices(mfHoldings),
       valueSeries: valueSeries.value,
       // Every priced holding → the asset-class summary on the dashboard and the
       // per-security list on the asset-class page. Carries cost basis for class sums.

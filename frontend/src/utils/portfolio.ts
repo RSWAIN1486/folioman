@@ -126,3 +126,14 @@ export function toSlices(
   }
   return slices
 }
+
+export function fundValueSlices(
+  holdings: readonly { security_type: string; name: string; value_inr: string | null }[],
+) {
+  const rows = holdings.flatMap(({ security_type, name, value_inr }) =>
+    security_type === 'mf' && value_inr !== null && num(value_inr) > 0
+      ? [{ label: name, value_inr }]
+      : [],
+  )
+  return toSlices(rows, (_label, i) => rampColor(i), 8)
+}

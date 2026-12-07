@@ -15,9 +15,9 @@ import {
   RANGES,
   assetLabel,
   categoryColor,
+  fundValueSlices,
   num,
   portfolioValueWindow,
-  rampColor,
   toSlices,
   type RangeKey,
 } from '@/utils/portfolio'
@@ -241,17 +241,7 @@ export function useFamilyDashboard(familyId: Ref<number>) {
         : [],
     ),
   )
-  const allocationByFund = computed(() =>
-    toSlices(
-      (aggregate.value?.holdings ?? []).flatMap((holding) =>
-        holding.security_type === 'mf' && num(holding.invested_inr) > 0
-          ? [{ label: holding.name, value_inr: holding.invested_inr! }]
-          : [],
-      ),
-      (_label, i) => rampColor(i),
-      8,
-    ),
-  )
+  const allocationByFund = computed(() => fundValueSlices(aggregate.value?.holdings ?? []))
   const allocationByCategory = computed(() =>
     toSlices(aggregate.value?.category_mix ?? [], categoryColor),
   )

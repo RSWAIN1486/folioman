@@ -48,6 +48,7 @@ const allocationCenter = computed(() =>
     : formatInrCompact(allocationData.value.reduce((sum, slice) => sum + slice.value, 0)),
 )
 const allocationCenterCaption = computed(() => {
+  if (group.value === 'fund' && props.fundLabel === 'Funds') return 'Current value'
   if (group.value === 'year-invested') return 'Net invested'
   if (group.value === 'year-returns') return 'Net return'
   return undefined
@@ -64,7 +65,7 @@ const allocationEmpty = computed(() => {
     case 'fund':
       return props.fundLabel === 'Stocks'
         ? 'No stocks with a known invested amount.'
-        : 'No mutual funds with a known invested amount.'
+        : 'No mutual funds with a current value on file.'
     case 'category':
       return 'No equity or debt allocation data.'
     case 'year-invested':

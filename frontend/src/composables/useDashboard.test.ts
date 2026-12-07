@@ -278,14 +278,14 @@ describe('useDashboard', () => {
     expect(byAmc.every((s) => !!s.color)).toBe(true)
   })
 
-  it('maps per-fund allocation by invested amount (cost basis, not market value)', async () => {
+  it('maps per-fund allocation by current value without changing invested totals', async () => {
     const { summary } = useDashboard(ref(1))
     await flush()
     await flush()
 
     const byFund = summary.value.allocationByFund
     expect(byFund.map((s) => s.name)).toEqual(['Fund A']) // equity holding stays out
-    expect(byFund[0]).toMatchObject({ value: 5000 }) // invested 5000, not the 7500 value
+    expect(byFund[0]).toMatchObject({ value: 7500 })
     expect(byFund[0].color).toBeTruthy()
     expect(summary.value.mfInvestedTotal).toBe(5000)
   })
@@ -349,16 +349,25 @@ describe('useDashboard', () => {
     expect(returnsByYear.value).toEqual([])
   })
 
-  it('caps the per-fund breakdown to the top 8 and folds the tail into "Others"', async () => {
+  it('includes priced funds without cost basis and groups the smallest current values', async () => {
     const many = Array.from({ length: 10 }, (_, i) => ({
       ...SUMMARY.holdings[0],
       security_id: 100 + i,
       name: `Fund ${i}`,
-      invested_inr: String(900 - i * 100),
+      invested_inr: i === 9 ? null : String(900 - i * 100),
+      value_inr: String(100 + i * 100),
     }))
     get.mockImplementation((path: string) =>
       path.endsWith('/summary')
-        ? Promise.resolve({ data: { ...SUMMARY, holdings: many } })
+        ? Promise.resolve({
+            data: {
+              ...SUMMARY,
+              holdings: [
+                ...many,
+                { ...many[0], security_id: 200, name: 'Unpriced', value_inr: null },
+              ],
+            },
+          })
         : routeGet(path),
     )
     const { summary } = useDashboard(ref(1))
@@ -367,8 +376,9 @@ describe('useDashboard', () => {
 
     const byFund = summary.value.allocationByFund
     expect(byFund).toHaveLength(9) // top 8 funds + Others
-    expect(byFund[8]).toMatchObject({ name: 'Others', value: 100 }) // tail 100 + 0
-    expect(summary.value.mfInvestedTotal).toBe(4500)
+    expect(byFund[0]).toMatchObject({ name: 'Fund 9', value: 1000 })
+    expect(byFund[8]).toMatchObject({ name: 'Others', value: 300 })
+    expect(byFund.reduce((sum, slice) => sum + slice.value, 0)).toBe(5500)
   })
 
   it('caps the AMC breakdown to the top 6 and folds the tail into "Others"', async () => {
