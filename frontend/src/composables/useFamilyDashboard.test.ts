@@ -4,9 +4,10 @@ import { createPinia, setActivePinia } from 'pinia'
 
 // Route api.GET by path: the aggregate + value-series, the roster (families /
 // investors) for the member list, and each member's summary for their total.
-const { get } = vi.hoisted(() => ({ get: vi.fn() }))
-vi.mock('@/api/client', () => ({ api: { GET: get } }))
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
+vi.mock('@/api/client', () => ({ api: { GET: get, POST: post } }))
 
+import { useUiStore } from '@/stores/ui'
 import { useFamilyDashboard } from './useFamilyDashboard'
 
 const AGG = {
@@ -74,7 +75,53 @@ describe('useFamilyDashboard', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     get.mockReset()
+    post.mockReset()
     get.mockImplementation((path: string, init: never) => routeGet(path, init))
+  })
+
+  it('refreshes the account prices and reloads combined values, chart data, and member totals', async () => {
+    const vm = useFamilyDashboard(ref(1))
+    await flush()
+    vm.setRange('3M')
+    post.mockImplementation(async () => {
+      get.mockImplementation((path: string, init: never) => {
+        if (path.endsWith('/aggregate'))
+          return Promise.resolve({ data: { ...AGG, total_inr: '9000' } })
+        if (path.endsWith('/value-series'))
+          return Promise.resolve({
+            data: { points: [...SERIES.slice(0, 1), { ...SERIES[1], value_inr: '9000' }] },
+          })
+        if (path.endsWith('/summary')) return Promise.resolve({ data: { total_inr: '4500' } })
+        return routeGet(path, init)
+      })
+      return { data: { updated: 2, errors: 0, skipped: 0 } }
+    })
+
+    const request = vm.refreshPrices()
+    expect(vm.refreshingPrices.value).toBe(true)
+    await expect(vm.refreshPrices()).resolves.toBe(false)
+    await expect(request).resolves.toBe(true)
+    expect(post).toHaveBeenCalledExactlyOnceWith('/api/navs/refresh', {})
+    expect(vm.summary.value.total).toBe(9000)
+    expect(vm.summary.value.valueSeries.at(-1)?.current).toBe(9000)
+    expect(vm.members.value.map((m) => m.totalInr)).toEqual([4500, 4500])
+    expect(vm.range.value).toBe('3M')
+    expect(vm.refreshingPrices.value).toBe(false)
+  })
+
+  it('keeps the existing family data if the refresh fails', async () => {
+    const vm = useFamilyDashboard(ref(1))
+    await flush()
+    get.mockClear()
+    post.mockResolvedValue({ error: { detail: 'Price feeds unavailable' } })
+
+    await expect(vm.refreshPrices()).resolves.toBe(false)
+    expect(vm.summary.value.total).toBe(8000)
+    expect(vm.refreshingPrices.value).toBe(false)
+    expect(get).not.toHaveBeenCalled()
+    expect(useUiStore().drainToasts()).toContainEqual(
+      expect.objectContaining({ severity: 'error', summary: 'Refresh failed' }),
+    )
   })
 
   it('maps the combined aggregate into the family view-model', async () => {

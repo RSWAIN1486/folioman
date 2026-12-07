@@ -10,6 +10,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from folioman_app.models import NAVHistory
+from folioman_core.models import SecurityType
 
 pytestmark = pytest.mark.django_db
 
@@ -135,11 +136,17 @@ def test_freshness_reports_history_range_and_refresh_schedule(
 
 
 def test_manual_refresh_scopes_to_the_advisors_book_and_returns_updated_freshness(
-    client, make_investor, make_security, make_holding, freeze_today, monkeypatch
+    client, make_family, make_investor, make_security, make_holding, freeze_today, monkeypatch
 ):
-    inv = make_investor()
+    family = make_family()
+    inv = make_investor(family=family)
     owned = make_security(name="Owned Fund")
     make_holding(investor=inv, security=owned)
+    member = make_investor(family=family)
+    stock = make_security(name="Family Stock", security_type=SecurityType.EQUITY.value, symbol="EX")
+    make_holding(investor=member, security=stock)
+    solo = make_investor()
+    make_holding(investor=solo, security=stock)
 
     other_user = get_user_model().objects.create_user(username="other")
     other_inv = make_investor(name="Other Investor", owned_by=other_user)
@@ -165,7 +172,8 @@ def test_manual_refresh_scopes_to_the_advisors_book_and_returns_updated_freshnes
         calls["refresh"].append(sec_ids)
         assert other_sec.id not in sec_ids
         NAVHistory.objects.create(security=owned, date=_BASELINE, nav=Decimal("42"))
-        return {"updated": 1, "skipped": 0, "errors": 0}
+        NAVHistory.objects.create(security=stock, date=_BASELINE, nav=Decimal("80"))
+        return {"updated": 2, "skipped": 0, "errors": 0}
 
     monkeypatch.setattr("folioman_app.api.navs.refresh_navs", fake_refresh_navs)
     monkeypatch.setattr(
@@ -177,12 +185,16 @@ def test_manual_refresh_scopes_to_the_advisors_book_and_returns_updated_freshnes
 
     body = client.post("/api/navs/refresh").json()
 
-    assert body["updated"] == 1
+    assert body["updated"] == 2
     assert body["skipped"] == 0
     assert body["errors"] == 0
-    assert [row["name"] for row in body["freshness"]["securities"]] == ["Owned Fund"]
-    assert body["freshness"]["securities"][0]["status"] == "fresh"
+    assert {row["name"] for row in body["freshness"]["securities"]} == {
+        "Owned Fund",
+        "Family Stock",
+    }
+    assert all(row["status"] == "fresh" for row in body["freshness"]["securities"])
     assert calls["mf"] == [[owned.id]]
-    assert calls["eq"] == [[]]
-    assert calls["refresh"] == [[owned.id]]
-    assert calls["recompute"] == [(inv.id, False)]
+    assert calls["eq"] == [[stock.id]]
+    assert len(calls["refresh"]) == 1
+    assert set(calls["refresh"][0]) == {owned.id, stock.id}
+    assert set(calls["recompute"]) == {(inv.id, False), (member.id, False), (solo.id, False)}

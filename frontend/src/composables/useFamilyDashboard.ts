@@ -24,6 +24,7 @@ import {
   type RangeKey,
 } from '@/utils/portfolio'
 import { usePortfolioReturns } from './usePortfolioReturns'
+import { usePriceRefresh } from './usePriceRefresh'
 
 export type { RangeKey }
 
@@ -178,7 +179,7 @@ export function useFamilyDashboard(familyId: Ref<number>) {
       if (version !== scopeVersion) return
       if (valuationReady.value) {
         stopPolling()
-        await Promise.all([loadAggregate(), loadSeries(), loadCashActivity()])
+        await Promise.all([loadAggregate(), loadSeries(), loadCashActivity(), loadMembers()])
         if (version === scopeVersion)
           ui.notify({ severity: 'success', summary: 'Portfolio valuation ready' })
       } else if (ticks >= POLL_MAX_TICKS) {
@@ -204,6 +205,8 @@ export function useFamilyDashboard(familyId: Ref<number>) {
     }
     if (version === scopeVersion && !valuationReady.value) startPolling()
   }
+
+  const { refreshPrices, refreshingPrices } = usePriceRefresh(loadAll)
 
   function setRange(next: RangeKey): void {
     range.value = next
@@ -320,6 +323,8 @@ export function useFamilyDashboard(familyId: Ref<number>) {
     summary,
     members,
     loading,
+    refreshPrices,
+    refreshingPrices,
     range,
     setRange,
     valueWindow: computed(() => portfolioValueWindow(range.value)),

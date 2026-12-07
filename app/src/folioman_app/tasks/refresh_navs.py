@@ -2,8 +2,8 @@
 
 Dispatches by security type to the core price feeds (best-effort — a feed
 outage for one security is recorded and the rest continue):
-- MF (amfi_code)              -> mfapi
-- equity/etf/bond (symbol)    -> Yahoo, then the NSE fallback (Indian only)
+- MF (AMFI code / ISIN)       -> AMFI NAVAll, then mfapi / captnemo
+- equity/etf/bond (symbol)    -> NSE bhavcopy, then NSE history / Yahoo
 - foreign_equity (symbol)     -> Yahoo (kept in native currency; FX is v2)
 - crypto (metadata.coin_id)   -> CoinGecko (INR)
 
@@ -18,6 +18,7 @@ import logging
 import time
 from collections.abc import Iterable
 from datetime import date as date_cls
+from datetime import time as time_cls
 from datetime import timedelta
 from math import ceil
 
@@ -74,6 +75,7 @@ _QUOTE_LOOKBACK_DAYS = 10
 # How many trading days back to look for the most recent published bhavcopy — today's
 # isn't out until after the close, and a holiday run can sit a few days behind.
 _BHAVCOPY_LOOKBACK = 5
+_NSE_NORMAL_CLOSE = time_cls(15, 30)
 _SLEEP = time.sleep
 
 
@@ -213,11 +215,16 @@ def _prime_bulk(clients: _FeedClients) -> tuple[dict, dict]:
     try:
         # Its own warmed session (not clients.nse, which the per-symbol fallback
         # owns): on the happy path the fallback never runs, so this is the pass's
-        # only NSE warm-up. Start from the last completed trading day (never today),
-        # stepping further back over any unmodelled holiday until a bhavcopy exists.
+        # only NSE warm-up. After the session, try today's final file first.
+        # Publication can lag the close, so fall back over missing files/holidays.
         bhav = nse_bhavcopy.warmed_client()
         try:
-            day = completed_trading_day(timezone.localdate())
+            now = timezone.localtime()
+            day = (
+                last_trading_day(now.date())
+                if now.time() >= _NSE_NORMAL_CLOSE
+                else completed_trading_day(now.date())
+            )
             for _ in range(_BHAVCOPY_LOOKBACK):
                 closes = nse_bhavcopy.fetch_close_by_symbol(day, client=bhav)
                 if closes:

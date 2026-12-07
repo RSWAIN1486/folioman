@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 from django.core.management import call_command
+from django.utils import timezone
 from folioman_app.models import NAVHistory, Security
 from folioman_app.services.trading_calendar import last_trading_day
 from folioman_app.tasks import refresh_navs as refresh_navs_mod
@@ -129,6 +130,41 @@ def test_refresh_prices_from_bulk_maps_without_per_security_calls(monkeypatch):
     assert NAVHistory.objects.get(security=mf, date=_TODAY).source == "amfi"
     point = NAVHistory.objects.get(security=eq, date=_TODAY)
     assert point.nav == Decimal("2850") and point.source == "nse-bhavcopy"
+
+
+@pytest.mark.parametrize(
+    ("hour", "minute", "published_today", "expected_days"),
+    [
+        (15, 29, True, [dt.date(2025, 5, 30)]),
+        (15, 30, True, [_TODAY]),
+        (23, 30, False, [_TODAY, dt.date(2025, 5, 30)]),
+    ],
+)
+def test_latest_bhavcopy_checks_today_after_close(
+    monkeypatch, hour, minute, published_today, expected_days
+):
+    monkeypatch.setattr(
+        timezone,
+        "localtime",
+        lambda: timezone.make_aware(dt.datetime.combine(_TODAY, dt.time(hour, minute))),
+    )
+    requested = []
+    previous = dt.date(2025, 5, 30)
+
+    def fetch(day, **_):
+        requested.append(day)
+        if day == previous or (day == _TODAY and published_today):
+            return {"RELIANCE": NAVPoint(date=day, nav=Decimal("2850"))}
+        return {}
+
+    monkeypatch.setattr(refresh_navs_mod.nse_bhavcopy, "fetch_close_by_symbol", fetch)
+    security = Security.objects.create(
+        security_type=SecurityType.EQUITY.value, name="Reliance", symbol="RELIANCE"
+    )
+
+    assert refresh_navs(securities=[security])["updated"] == 1
+    assert requested == expected_days
+    assert NAVHistory.objects.get(security=security).date == expected_days[-1]
 
 
 def test_refresh_falls_back_per_security_when_absent_from_bulk(mocked_feeds):

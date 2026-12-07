@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import Button from 'primevue/button'
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
 import Message from 'primevue/message'
@@ -11,6 +12,7 @@ import PortfolioStats from '@/components/PortfolioStats.vue'
 import { useFamilyDashboard, type RangeKey } from '@/composables/useFamilyDashboard'
 import { RANGES, portfolioRanges } from '@/utils/portfolio'
 import { useRosterStore } from '@/stores/roster'
+import { useMetaStore } from '@/stores/meta'
 import { useUiStore, type PortfolioAllocationGroup } from '@/stores/ui'
 import { formatInr, formatInrCompact } from '@/utils/format'
 
@@ -23,6 +25,7 @@ const route = useRoute()
 const router = useRouter()
 const roster = useRosterStore()
 const ui = useUiStore()
+const meta = useMetaStore()
 const loadCharts = ref(false)
 const chartRegion = ref<HTMLElement | null>(null)
 let stopChartObserver: () => void = () => {}
@@ -60,6 +63,8 @@ const {
   summary,
   members,
   loading,
+  refreshPrices,
+  refreshingPrices,
   range,
   setRange,
   valuationReady,
@@ -130,6 +135,17 @@ function openInvestor(investorId: number): void {
         <h1>{{ familyName }}</h1>
         <p class="sub">Combined portfolio · {{ summary.asOf }}</p>
       </div>
+      <Button
+        v-if="meta.loaded && !meta.readOnly"
+        label="Refresh prices"
+        icon="pi pi-refresh"
+        size="small"
+        severity="secondary"
+        outlined
+        :loading="refreshingPrices"
+        :disabled="loading || refreshingPrices"
+        @click="refreshPrices"
+      />
     </header>
 
     <article ref="chartRegion" class="card">
@@ -330,6 +346,13 @@ function openInvestor(investorId: number): void {
   gap: var(--fm-space-5);
 }
 
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--fm-space-3);
+}
 .page-head h1 {
   margin: 0;
   font-size: 1.5rem;
