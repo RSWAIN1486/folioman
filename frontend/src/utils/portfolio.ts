@@ -130,10 +130,18 @@ export function toSlices(
 export function fundValueSlices(
   holdings: readonly { security_type: string; name: string; value_inr: string | null }[],
 ) {
-  const rows = holdings.flatMap(({ security_type, name, value_inr }) =>
-    security_type === 'mf' && value_inr !== null && num(value_inr) > 0
-      ? [{ label: name, value_inr }]
-      : [],
+  return holdingValueSlices(holdings.filter((holding) => holding.security_type === 'mf'))
+}
+
+export function isStock(securityType: string): boolean {
+  return securityType === 'equity' || securityType === 'foreign_equity'
+}
+
+export function holdingValueSlices(
+  holdings: readonly { name: string; value_inr: string | null }[],
+) {
+  const rows = holdings.flatMap(({ name, value_inr }) =>
+    value_inr !== null && num(value_inr) > 0 ? [{ label: name, value_inr }] : [],
   )
   return toSlices(rows, (_label, i) => rampColor(i), 8)
 }

@@ -114,6 +114,7 @@ def test_family_aggregate_sums_in_inr(
     make_holding(investor=inv1, security=mf, units=Decimal("100"), as_of_date=dt.date(2025, 6, 1))
     make_holding(investor=inv2, security=eq, units=Decimal("10"), as_of_date=dt.date(2025, 6, 1))
     NAVHistory.objects.create(security=mf, date=dt.date(2025, 6, 1), nav=Decimal("75"))
+    NAVHistory.objects.create(security=eq, date=dt.date(2025, 5, 30), nav=Decimal("2800"))
     NAVHistory.objects.create(security=eq, date=dt.date(2025, 6, 1), nav=Decimal("2850"))
 
     body = client.get(f"/api/families/{fam.id}/aggregate", {"as_of": "2025-06-01"}).json()
@@ -125,6 +126,9 @@ def test_family_aggregate_sums_in_inr(
     mix = {row["security_type"]: Decimal(str(row["value_inr"])) for row in body["asset_mix"]}
     assert mix["mf"] == Decimal("7500")
     assert mix["equity"] == Decimal("28500")
+    categories = {row["label"]: Decimal(row["value_inr"]) for row in body["category_mix"]}
+    assert categories["Equity"] == Decimal("28500")
+    assert Decimal(body["day_change_inr"]) == Decimal("500")
     # top holdings sorted by value desc
     assert body["top_holdings"][0]["security_type"] == "equity"
 
@@ -179,13 +183,16 @@ def test_family_aggregate_combines_shared_holdings_and_lists_current_owners(
 
 
 def test_family_cash_activity_groups_only_complete_member_cashflows(
-    client, make_family, make_investor, make_transaction, django_user_model
+    client, make_family, make_investor, make_security, make_transaction, django_user_model
 ):
     family = make_family()
     first = make_investor(family=family)
     second = make_investor(family=family)
     make_transaction(investor=first, amount=Decimal("500"))
-    make_transaction(investor=second, units=Decimal("3"), nav_or_price=Decimal("10.25"))
+    stock = make_security(security_type=SecurityType.EQUITY.value, symbol="EXAMPLE")
+    make_transaction(
+        investor=second, security=stock, units=Decimal("3"), nav_or_price=Decimal("10.25")
+    )
     make_transaction(investor=first, transaction_type="sell", amount=Decimal("90"))
     make_transaction(investor=second, amount=Decimal("999"), cost_basis_complete=False)
     make_transaction(investor=second, transaction_type="dividend_reinvest", amount=Decimal("999"))

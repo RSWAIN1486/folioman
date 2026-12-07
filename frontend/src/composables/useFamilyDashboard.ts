@@ -16,6 +16,8 @@ import {
   assetLabel,
   categoryColor,
   fundValueSlices,
+  holdingValueSlices,
+  isStock,
   num,
   portfolioValueWindow,
   toSlices,
@@ -28,8 +30,9 @@ export type { RangeKey }
 export interface FamilyHoldingRow {
   securityId: number
   name: string
+  securityType: string
   assetClass: string
-  value: number
+  value: number | null
   units: number
   returnPct: number | null
   investorIds: number[]
@@ -69,6 +72,19 @@ const EMPTY: FamilySummary = {
   allocation: [],
   valueSeries: [],
   topHoldings: [],
+}
+
+function toHolding(h: Schemas['FamilyHoldingValueRow']): FamilyHoldingRow {
+  return {
+    securityId: h.security_id,
+    name: h.name,
+    securityType: h.security_type,
+    assetClass: assetLabel(h.security_type),
+    value: h.value_inr === null ? null : num(h.value_inr),
+    units: num(h.units),
+    returnPct: h.return_pct == null ? null : h.return_pct * 100,
+    investorIds: h.investor_ids ?? [],
+  }
 }
 
 /**
@@ -241,7 +257,19 @@ export function useFamilyDashboard(familyId: Ref<number>) {
         : [],
     ),
   )
-  const allocationByFund = computed(() => fundValueSlices(aggregate.value?.holdings ?? []))
+  const currentHoldings = computed(
+    () => aggregate.value?.holdings ?? aggregate.value?.top_holdings ?? [],
+  )
+  const stockRows = computed(() => currentHoldings.value.filter((h) => isStock(h.security_type)))
+  const allocationByFund = computed(() => fundValueSlices(currentHoldings.value))
+  // undefined hides the tab; [] means stocks are held but none are priced.
+  const allocationByStock = computed(() =>
+    stockRows.value.length ? holdingValueSlices(stockRows.value) : undefined,
+  )
+  const stockHoldings = computed(() => stockRows.value.map(toHolding))
+  const fundHoldings = computed(() =>
+    currentHoldings.value.filter((h) => h.security_type === 'mf').map(toHolding),
+  )
   const allocationByCategory = computed(() =>
     toSlices(aggregate.value?.category_mix ?? [], categoryColor),
   )
@@ -284,15 +312,7 @@ export function useFamilyDashboard(familyId: Ref<number>) {
         color: ASSET_META[row.security_type]?.color,
       })),
       valueSeries: valueSeries.value,
-      topHoldings: (a.top_holdings ?? []).map<FamilyHoldingRow>((h) => ({
-        securityId: h.security_id,
-        name: h.name,
-        assetClass: assetLabel(h.security_type),
-        value: num(h.value_inr),
-        units: num(h.units),
-        returnPct: h.return_pct == null ? null : h.return_pct * 100,
-        investorIds: h.investor_ids ?? [],
-      })),
+      topHoldings: (a.top_holdings ?? []).map(toHolding),
     }
   })
 
@@ -305,6 +325,9 @@ export function useFamilyDashboard(familyId: Ref<number>) {
     valueWindow: computed(() => portfolioValueWindow(range.value)),
     valueMarkers,
     allocationByFund,
+    allocationByStock,
+    stockHoldings,
+    fundHoldings,
     allocationByCategory,
     rollup,
     ...returns,

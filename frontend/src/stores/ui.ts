@@ -11,6 +11,7 @@ const TABLET_MAX = 1024
 export type ToastSeverity = 'success' | 'info' | 'warn' | 'error'
 export type ThemePreference = 'light' | 'dark' | 'system'
 export type AllocationGroup = 'fund' | 'category' | 'year-invested' | 'year-returns'
+export type PortfolioAllocationGroup = AllocationGroup | 'stocks'
 
 function loadAllocationGroup(): AllocationGroup {
   try {

@@ -12,7 +12,7 @@ import { RANGES, portfolioRanges, rampColor } from '@/utils/portfolio'
 import { useCountUp } from '@/composables/useCountUp'
 import { useMetaStore } from '@/stores/meta'
 import { useRosterStore } from '@/stores/roster'
-import { useUiStore, type AllocationGroup } from '@/stores/ui'
+import { useUiStore, type PortfolioAllocationGroup } from '@/stores/ui'
 import { formatInr, formatInrCompact } from '@/utils/format'
 const PortfolioValueChart = defineAsyncComponent(
   () => import('@/components/charts/PortfolioValueChart.vue'),
@@ -92,10 +92,9 @@ const valueLabel = computed(() =>
       : 'Net worth',
 )
 const showRefreshButton = computed(() => meta.loaded && !meta.readOnly)
-const allocationGroup = computed({
-  get: () => ui.allocationGroup,
-  set: (group: AllocationGroup) => ui.setAllocationGroup(group),
-})
+function setAllocationGroup(group: PortfolioAllocationGroup) {
+  if (group !== 'stocks') ui.setAllocationGroup(group)
+}
 
 // Axis tick density follows the active range's sampling (see RANGES).
 const valueGranularity = computed(() => RANGES[range.value].granularity)
@@ -294,7 +293,7 @@ const funds = computed(() =>
     <!-- Allocation + data integrity. -->
     <div class="bento">
       <PortfolioAllocation
-        v-model="allocationGroup"
+        :model-value="ui.allocationGroup"
         class="span-8"
         :fund-label="asset === 'stocks' ? 'Stocks' : 'Funds'"
         :funds="funds"
@@ -305,6 +304,7 @@ const funds = computed(() =>
         :valuation-ready="valuationReady"
         :load-charts="loadCharts"
         :loading="loading"
+        @update:model-value="setAllocationGroup"
       />
 
       <IntegrityHealthCard class="span-4" :rollup="rollup" :review-to="integrityTo" />

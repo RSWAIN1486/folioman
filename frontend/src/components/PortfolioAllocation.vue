@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent } from 'vue'
 import type { AllocationSlice } from '@/components/charts/AllocationDonut.vue'
-import type { AllocationGroup } from '@/stores/ui'
+import type { PortfolioAllocationGroup } from '@/stores/ui'
 import { formatInr, formatInrCompact } from '@/utils/format'
 
 const AllocationDonut = defineAsyncComponent(
@@ -11,6 +11,7 @@ const SelectButton = defineAsyncComponent(() => import('primevue/selectbutton'))
 const props = withDefaults(
   defineProps<{
     funds: AllocationSlice[]
+    stocks?: AllocationSlice[]
     categories: AllocationSlice[]
     investedByYear: AllocationSlice[]
     returnsByYear: AllocationSlice[]
@@ -22,17 +23,23 @@ const props = withDefaults(
   }>(),
   { fundLabel: 'Funds', loadCharts: true, loading: false },
 )
-const group = defineModel<AllocationGroup>({ required: true })
-const allocationGroups = computed(() => [
+const group = defineModel<PortfolioAllocationGroup>({ required: true })
+const activeGroup = computed(() =>
+  group.value === 'stocks' && !props.stocks ? 'fund' : group.value,
+)
+const allocationGroups = computed<{ label: string; value: PortfolioAllocationGroup }[]>(() => [
   { label: props.fundLabel, value: 'fund' },
+  ...(props.stocks ? [{ label: 'Stocks', value: 'stocks' as const }] : []),
   { label: 'Equity/Debt', value: 'category' },
   { label: 'Invested by year', value: 'year-invested' },
   { label: 'Returns by year', value: 'year-returns' },
 ])
 const allocationData = computed(() => {
-  switch (group.value) {
+  switch (activeGroup.value) {
     case 'fund':
       return props.funds
+    case 'stocks':
+      return props.stocks ?? []
     case 'category':
       return props.categories
     case 'year-invested':
@@ -43,29 +50,35 @@ const allocationData = computed(() => {
 })
 const allocationHasData = computed(() => allocationData.value.some((slice) => slice.value !== 0))
 const allocationCenter = computed(() =>
-  group.value === 'year-invested'
+  activeGroup.value === 'year-invested'
     ? formatInr(props.allTimeInvested)
     : formatInrCompact(allocationData.value.reduce((sum, slice) => sum + slice.value, 0)),
 )
 const allocationCenterCaption = computed(() => {
-  if (group.value === 'fund' && props.fundLabel === 'Funds') return 'Current value'
-  if (group.value === 'year-invested') return 'Net invested'
-  if (group.value === 'year-returns') return 'Net return'
+  if (
+    activeGroup.value === 'stocks' ||
+    (activeGroup.value === 'fund' && props.fundLabel === 'Funds')
+  )
+    return 'Current value'
+  if (activeGroup.value === 'year-invested') return 'Net invested'
+  if (activeGroup.value === 'year-returns') return 'Net return'
   return undefined
 })
 const allocationDescription = computed(() => {
-  if (group.value === 'year-invested')
+  if (activeGroup.value === 'year-invested')
     return 'Buys and transfers in minus withdrawals and cash dividends, by calendar year. Slice sizes show magnitude.'
-  if (group.value === 'year-returns')
+  if (activeGroup.value === 'year-returns')
     return 'Gain or loss after accounting for cash flows, by calendar year. Slice sizes show magnitude; the center shows net return.'
   return ''
 })
 const allocationEmpty = computed(() => {
-  switch (group.value) {
+  switch (activeGroup.value) {
     case 'fund':
       return props.fundLabel === 'Stocks'
         ? 'No stocks with a known invested amount.'
         : 'No mutual funds with a current value on file.'
+    case 'stocks':
+      return 'No stocks with a current value on file.'
     case 'category':
       return 'No equity or debt allocation data.'
     case 'year-invested':
@@ -86,12 +99,13 @@ const allocationEmpty = computed(() => {
         v-if="loadCharts"
         class="allocation-tabs"
         aria-label="Allocation view"
-        v-model="group"
+        :model-value="activeGroup"
         :options="allocationGroups"
         option-label="label"
         option-value="value"
         :allow-empty="false"
         size="small"
+        @update:model-value="(value: PortfolioAllocationGroup | null) => value && (group = value)"
       />
     </div>
     <p v-if="loadCharts && allocationDescription" class="allocation-description">
@@ -103,7 +117,7 @@ const allocationEmpty = computed(() => {
       :data="allocationData"
       :center-label="allocationCenter"
       :center-caption="allocationCenterCaption"
-      :negative-slice-label="group === 'year-invested' ? 'net withdrawal' : undefined"
+      :negative-slice-label="activeGroup === 'year-invested' ? 'net withdrawal' : undefined"
     />
     <p v-else class="allocation-empty">{{ allocationEmpty }}</p>
   </article>

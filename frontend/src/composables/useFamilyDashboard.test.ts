@@ -137,5 +137,61 @@ describe('useFamilyDashboard', () => {
     expect(vm.allocationByFund.value[0]).toMatchObject({ name: 'Fund A', value: 8000 })
     expect(vm.allocationByCategory.value[0]).toMatchObject({ name: 'Equity', value: 8000 })
     expect(vm.valueMarkers.value[0]).toMatchObject({ type: 'buy', count: 2 })
+    expect(vm.allocationByStock.value).toBeUndefined()
+  })
+
+  it('shows combined stock values and holders even for stocks outside the overall top holdings', async () => {
+    const unpriced = {
+      ...AGG.top_holdings[0],
+      security_id: 4,
+      name: 'Unpriced stock',
+      security_type: 'equity',
+      value_inr: null,
+      return_pct: null,
+      investor_ids: [11],
+    }
+    const holdings = [
+      ...AGG.top_holdings,
+      {
+        ...unpriced,
+        security_id: 2,
+        name: 'Stock A',
+        value_inr: '4500',
+        invested_inr: '3000',
+        investor_ids: [10, 11],
+      },
+      {
+        ...unpriced,
+        security_id: 3,
+        name: 'International stock',
+        security_type: 'foreign_equity',
+        value_inr: '500',
+      },
+      unpriced,
+    ]
+    get.mockImplementation((path: string, init: never) =>
+      path.endsWith('/aggregate')
+        ? Promise.resolve({ data: { ...AGG, holdings: [...holdings] } })
+        : routeGet(path, init),
+    )
+    const vm = useFamilyDashboard(ref(1))
+    await flush()
+
+    expect(vm.summary.value.topHoldings.map((h) => h.name)).toEqual(['Fund A'])
+    expect(vm.fundHoldings.value.map((h) => h.name)).toEqual(['Fund A'])
+    expect(vm.stockHoldings.value).toMatchObject([
+      { name: 'Stock A', investorIds: [10, 11], value: 4500 },
+      { name: 'International stock', investorIds: [11], value: 500 },
+      { name: 'Unpriced stock', investorIds: [11], value: null },
+    ])
+    expect(vm.allocationByStock.value).toMatchObject([
+      { name: 'Stock A', value: 4500 },
+      { name: 'International stock', value: 500 },
+    ])
+
+    holdings.splice(1, 2) // The family still holds a stock but has no usable price.
+    await vm.reload()
+    expect(vm.allocationByStock.value).toEqual([])
+    expect(vm.stockHoldings.value).toHaveLength(1)
   })
 })

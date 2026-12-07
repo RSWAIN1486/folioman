@@ -11,7 +11,7 @@ import PortfolioStats from '@/components/PortfolioStats.vue'
 import { useFamilyDashboard, type RangeKey } from '@/composables/useFamilyDashboard'
 import { RANGES, portfolioRanges } from '@/utils/portfolio'
 import { useRosterStore } from '@/stores/roster'
-import { useUiStore, type AllocationGroup } from '@/stores/ui'
+import { useUiStore, type PortfolioAllocationGroup } from '@/stores/ui'
 import { formatInr, formatInrCompact } from '@/utils/format'
 
 const PortfolioValueChart = defineAsyncComponent(
@@ -74,6 +74,9 @@ const {
   investedByYear,
   returnsByYear,
   allocationByFund,
+  allocationByStock,
+  stockHoldings,
+  fundHoldings,
   allocationByCategory,
   rollup,
 } = useFamilyDashboard(familyId)
@@ -81,7 +84,27 @@ const {
 // Axis tick density follows the range's sampling (see RANGES).
 const valueGranularity = computed(() => RANGES[range.value].granularity)
 
-const allocationGroup = ref<AllocationGroup>('fund')
+const allocationGroup = ref<PortfolioAllocationGroup>('fund')
+type HoldingsFilter = 'all' | 'funds' | 'stocks'
+const holdingsFilter = ref<HoldingsFilter>('all')
+const holdingsOptions = [
+  { label: 'All', value: 'all' },
+  { label: 'Funds', value: 'funds' },
+  { label: 'Stocks', value: 'stocks' },
+]
+const activeHoldingsFilter = computed(() =>
+  stockHoldings.value.length ? holdingsFilter.value : 'all',
+)
+const shownHoldings = computed(() => {
+  switch (activeHoldingsFilter.value) {
+    case 'stocks':
+      return stockHoldings.value
+    case 'funds':
+      return fundHoldings.value
+    default:
+      return summary.value.topHoldings
+  }
+})
 
 function holdersLabel(ids: number[]): string {
   const names = ids.map((id) => roster.investorName(id)).filter(Boolean)
@@ -177,6 +200,7 @@ function openInvestor(investorId: number): void {
         v-model="allocationGroup"
         class="span-8"
         :funds="allocationByFund"
+        :stocks="allocationByStock"
         :categories="allocationByCategory"
         :invested-by-year="investedByYear"
         :returns-by-year="returnsByYear"
@@ -197,14 +221,40 @@ function openInvestor(investorId: number): void {
       />
 
       <article class="span-7 card">
-        <h2>Top holdings</h2>
+        <div class="holdings-head">
+          <h2>
+            {{
+              activeHoldingsFilter === 'all'
+                ? 'Top holdings'
+                : activeHoldingsFilter === 'stocks'
+                  ? 'Stock holdings'
+                  : 'Fund holdings'
+            }}
+          </h2>
+          <SelectButton
+            v-if="loadCharts && stockHoldings.length"
+            v-model="holdingsFilter"
+            :options="holdingsOptions"
+            option-label="label"
+            option-value="value"
+            :allow-empty="false"
+            size="small"
+            aria-label="Filter family holdings"
+          />
+        </div>
         <DataTable
           v-if="loadCharts"
-          :value="summary.topHoldings"
+          :key="activeHoldingsFilter"
+          :value="shownHoldings"
           data-key="securityId"
           class="holdings"
           size="small"
+          :paginator="shownHoldings.length > 10"
+          :rows="10"
+          paginator-template="PrevPageLink CurrentPageReport NextPageLink"
+          current-page-report-template="{currentPage} of {totalPages}"
         >
+          <template #empty><span class="muted">No holdings to show.</span></template>
           <Column field="name" header="Holding">
             <template #body="{ data }">
               <div class="holding-name">
@@ -218,7 +268,8 @@ function openInvestor(investorId: number): void {
           </Column>
           <Column header="Value" class="num" header-class="num">
             <template #body="{ data }">
-              {{ formatInr(data.value) }}
+              <span v-if="data.value === null" class="muted">Unpriced</span>
+              <template v-else>{{ formatInr(data.value) }}</template>
               <div v-if="data.returnPct !== null" class="holding-phone-return">
                 <DeltaChip :percent="data.returnPct" :value="data.returnPct" size="sm" />
               </div>
@@ -409,6 +460,17 @@ function openInvestor(investorId: number): void {
   display: flex;
   flex-direction: column;
 }
+.holdings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--fm-space-2);
+  margin-bottom: var(--fm-space-3);
+}
+.holdings-head h2 {
+  margin: 0;
+}
 .holding-phone-return {
   display: none;
 }
@@ -513,6 +575,9 @@ function openInvestor(investorId: number): void {
   }
   .hero-range :deep(.p-togglebutton-content) {
     padding-inline: 0.125rem;
+  }
+  .holdings-head :deep(.p-togglebutton) {
+    min-height: 44px;
   }
   .holdings :deep(.holding-return) {
     display: none;
