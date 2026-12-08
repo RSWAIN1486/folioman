@@ -9,6 +9,7 @@ import { useUiStore } from '@/stores/ui'
 
 const POLL_MS = 5000
 const POLL_MAX_TICKS = 120 // ~10 min cap
+const RECHECK_MS = 5 * 60 * 1000
 import { formatDate } from '@/utils/format'
 import {
   ASSET_META,
@@ -55,6 +56,7 @@ export interface FamilySummary {
   dayChangePercent: number | null
   xirr: number | null
   asOf: string
+  latestPriceDate: string | null
   allocation: AllocationSlice[]
   valueSeries: ValuePoint[]
   topHoldings: FamilyHoldingRow[]
@@ -70,6 +72,7 @@ const EMPTY: FamilySummary = {
   dayChangePercent: null,
   xirr: null,
   asOf: '—',
+  latestPriceDate: null,
   allocation: [],
   valueSeries: [],
   topHoldings: [],
@@ -108,13 +111,14 @@ export function useFamilyDashboard(familyId: Ref<number>) {
   const ui = useUiStore()
   let pollTimer: ReturnType<typeof setInterval> | null = null
   let scopeVersion = 0
+  let syncInProgress = false
 
   async function loadAggregate(): Promise<void> {
     const version = scopeVersion
     const { data } = await api.GET('/api/families/{family_id}/aggregate', {
       params: { path: { family_id: familyId.value } },
     })
-    if (version === scopeVersion) aggregate.value = data ?? null
+    if (version === scopeVersion && data) aggregate.value = data
   }
 
   async function loadSeries(): Promise<void> {
@@ -125,7 +129,7 @@ export function useFamilyDashboard(familyId: Ref<number>) {
         query: { from: RANGES.All.from(), granularity: 'daily' },
       },
     })
-    if (version === scopeVersion) series.value = data?.points ?? []
+    if (version === scopeVersion && data) series.value = data.points ?? []
   }
 
   async function loadCashActivity(): Promise<void> {
@@ -133,9 +137,9 @@ export function useFamilyDashboard(familyId: Ref<number>) {
     const { data } = await api.GET('/api/families/{family_id}/cash-activity', {
       params: { path: { family_id: familyId.value } },
     })
-    if (version !== scopeVersion) return
-    cashActivity.value = data ?? []
-    cashActivityLoaded.value = !!data
+    if (version !== scopeVersion || !data) return
+    cashActivity.value = data
+    cashActivityLoaded.value = true
   }
 
   // Members come from the cached roster; each member's total is its own summary.
@@ -148,7 +152,12 @@ export function useFamilyDashboard(familyId: Ref<number>) {
         const { data } = await api.GET('/api/investors/{investor_id}/summary', {
           params: { path: { investor_id: m.id } },
         })
-        return { id: m.id, name: m.name, totalInr: data ? num(data.total_inr) : 0 }
+        const previous = members.value.find((member) => member.id === m.id)
+        return {
+          id: m.id,
+          name: m.name,
+          totalInr: data ? num(data.total_inr) : (previous?.totalInr ?? 0),
+        }
       }),
     )
     if (version === scopeVersion) members.value = details
@@ -159,7 +168,7 @@ export function useFamilyDashboard(familyId: Ref<number>) {
     const { data } = await api.GET('/api/families/{family_id}/valuation-status', {
       params: { path: { family_id: familyId.value } },
     })
-    if (version === scopeVersion) valuationStatus.value = data?.status ?? 'ready'
+    if (version === scopeVersion && data) valuationStatus.value = data.status
   }
 
   function stopPolling(): void {
@@ -188,9 +197,10 @@ export function useFamilyDashboard(familyId: Ref<number>) {
     }, POLL_MS)
   }
 
-  async function loadAll(): Promise<void> {
+  async function loadAll({ background = false } = {}): Promise<void> {
     const version = ++scopeVersion
-    loading.value = true
+    syncInProgress = true
+    if (!background) loading.value = true
     stopPolling()
     try {
       await Promise.all([
@@ -201,7 +211,10 @@ export function useFamilyDashboard(familyId: Ref<number>) {
         loadStatus(),
       ])
     } finally {
-      if (version === scopeVersion) loading.value = false
+      if (version === scopeVersion) {
+        syncInProgress = false
+        loading.value = false
+      }
     }
     if (version === scopeVersion && !valuationReady.value) startPolling()
   }
@@ -225,7 +238,41 @@ export function useFamilyDashboard(familyId: Ref<number>) {
     },
     { immediate: true },
   )
-  if (getCurrentScope()) onScopeDispose(stopPolling)
+  if (getCurrentScope()) {
+    // The server can publish new prices after this page has already become ready.
+    // Re-read valuations, not the external feeds, when returning or staying open.
+    function recheck(): void {
+      if (
+        document.visibilityState !== 'visible' ||
+        !navigator.onLine ||
+        syncInProgress ||
+        refreshingPrices.value ||
+        pollTimer !== null
+      )
+        return
+      void loadAll({ background: true }).catch(() => {
+        // Keep the last values if the connection drops; the next recheck retries.
+      })
+    }
+
+    const timer =
+      typeof window !== 'undefined' ? window.setInterval(recheck, RECHECK_MS) : undefined
+    if (timer !== undefined) {
+      document.addEventListener('visibilitychange', recheck)
+      window.addEventListener('focus', recheck)
+      window.addEventListener('online', recheck)
+    }
+    onScopeDispose(() => {
+      scopeVersion += 1
+      stopPolling()
+      if (timer !== undefined) {
+        window.clearInterval(timer)
+        document.removeEventListener('visibilitychange', recheck)
+        window.removeEventListener('focus', recheck)
+        window.removeEventListener('online', recheck)
+      }
+    })
+  }
 
   const fullValueSeries = computed<ValuePoint[]>(() =>
     series.value.map((p) => ({
@@ -309,6 +356,7 @@ export function useFamilyDashboard(familyId: Ref<number>) {
       dayChangePercent,
       xirr: a.xirr == null ? null : a.xirr * 100,
       asOf: `as of ${formatDate(a.as_of)}`,
+      latestPriceDate: a.navs_as_of ? formatDate(a.navs_as_of) : null,
       allocation: (a.asset_mix ?? []).map<AllocationSlice>((row) => ({
         name: assetLabel(row.security_type),
         value: num(row.value_inr),

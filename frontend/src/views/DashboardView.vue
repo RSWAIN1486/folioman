@@ -156,18 +156,19 @@ const funds = computed(() =>
       <div class="page-head-copy">
         <h1>Dashboard</h1>
         <p class="sub">
-          {{ investorName }}<template v-if="!loading && summary.asOf"> · </template>
-          <RouterLink
-            v-if="!loading && summary.navsStale"
-            class="stale-navs"
-            :to="{ name: 'settings', params: { tab: 'navs' } }"
-            title="Prices haven't refreshed recently — see per-security freshness"
-          >
-            <i class="pi pi-exclamation-triangle" aria-hidden="true" /> NAVs as of
-            {{ summary.navsAsOf }}
-          </RouterLink>
-          <template v-else-if="!loading">{{ summary.asOf }}</template>
+          {{ investorName
+          }}<template v-if="!loading && summary.asOf"> · {{ summary.asOf }}</template>
         </p>
+        <RouterLink
+          v-if="!loading && summary.navsAsOf"
+          class="price-date"
+          :class="{ 'stale-navs': summary.navsStale }"
+          :to="{ name: 'settings', params: { tab: 'navs' } }"
+          :title="summary.navsStale ? 'Prices have not refreshed recently' : undefined"
+        >
+          <i v-if="summary.navsStale" class="pi pi-exclamation-triangle" aria-hidden="true" />
+          Latest price on file: {{ summary.navsAsOf }}
+        </RouterLink>
       </div>
       <Button
         v-if="showRefreshButton"
@@ -346,15 +347,16 @@ const funds = computed(() =>
   margin: 0.15rem 0 0;
   color: var(--fm-text-muted);
 }
-.page-head .sub .stale-navs {
+.price-date {
+  color: var(--fm-text-muted);
+  font-size: 0.8125rem;
+  text-underline-offset: 0.15em;
+}
+.price-date.stale-navs {
   color: var(--p-amber-600, #d97706);
   font-weight: 600;
-  text-decoration: none;
 }
-.page-head .sub .stale-navs:hover {
-  text-decoration: underline;
-}
-.page-head .sub .stale-navs .pi {
+.price-date .pi {
   font-size: 0.75rem;
 }
 

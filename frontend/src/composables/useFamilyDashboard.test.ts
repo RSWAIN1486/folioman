@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
+import { effectScope, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 
 // Route api.GET by path: the aggregate + value-series, the roster (families /
@@ -122,6 +122,65 @@ describe('useFamilyDashboard', () => {
     expect(useUiStore().drainToasts()).toContainEqual(
       expect.objectContaining({ severity: 'error', summary: 'Refresh failed' }),
     )
+  })
+
+  it('picks up scheduled backend valuations when the page regains focus without refreshing feeds', async () => {
+    const scope = effectScope()
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    try {
+      const vm = scope.run(() => useFamilyDashboard(ref(1)))!
+      await flush()
+      vm.setRange('3M')
+      expect(vm.summary.value.total).toBe(8000)
+
+      get.mockImplementation((path: string, init: never) =>
+        path.endsWith('/aggregate')
+          ? Promise.resolve({ data: { ...AGG, total_inr: '9000', navs_as_of: '2025-06-01' } })
+          : routeGet(path, init),
+      )
+      window.dispatchEvent(new Event('focus'))
+      window.dispatchEvent(new Event('focus'))
+      expect(vm.loading.value).toBe(false)
+      await flush()
+
+      expect(vm.summary.value.total).toBe(9000)
+      expect(vm.summary.value.latestPriceDate).toBeTruthy()
+      expect(vm.range.value).toBe('3M')
+      expect(post).not.toHaveBeenCalled()
+      expect(get.mock.calls.filter(([path]) => path.endsWith('/aggregate'))).toHaveLength(2)
+
+      scope.stop()
+      get.mockClear()
+      window.dispatchEvent(new Event('focus'))
+      expect(get).not.toHaveBeenCalled()
+    } finally {
+      scope.stop()
+      visibility.mockRestore()
+    }
+  })
+
+  it('rechecks a visible ready dashboard periodically and preserves its balance on failure', async () => {
+    const scope = effectScope()
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    vi.useFakeTimers()
+    try {
+      const vm = scope.run(() => useFamilyDashboard(ref(1)))!
+      await vi.advanceTimersByTimeAsync(0)
+      expect(vm.summary.value.total).toBe(8000)
+
+      get.mockResolvedValueOnce({ error: { detail: 'Unavailable' } })
+      await vi.advanceTimersByTimeAsync(300_000)
+      expect(vm.summary.value.total).toBe(8000)
+
+      get.mockResolvedValueOnce({ data: { ...AGG, total_inr: '9000' } })
+      await vi.advanceTimersByTimeAsync(300_000)
+      expect(vm.summary.value.total).toBe(9000)
+      expect(post).not.toHaveBeenCalled()
+    } finally {
+      scope.stop()
+      vi.useRealTimers()
+      visibility.mockRestore()
+    }
   })
 
   it('maps the combined aggregate into the family view-model', async () => {

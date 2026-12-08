@@ -134,6 +134,13 @@ function openInvestor(investorId: number): void {
       <div>
         <h1>{{ familyName }}</h1>
         <p class="sub">Combined portfolio · {{ summary.asOf }}</p>
+        <RouterLink
+          v-if="summary.latestPriceDate"
+          class="price-date"
+          :to="{ name: 'settings', params: { tab: 'navs' } }"
+        >
+          Latest price on file: {{ summary.latestPriceDate }}
+        </RouterLink>
       </div>
       <Button
         v-if="meta.loaded && !meta.readOnly"
@@ -361,6 +368,11 @@ function openInvestor(investorId: number): void {
 .page-head .sub {
   margin: 0.15rem 0 0;
   color: var(--fm-text-muted);
+}
+.price-date {
+  color: var(--fm-text-muted);
+  font-size: 0.8125rem;
+  text-underline-offset: 0.15em;
 }
 .muted {
   color: var(--fm-text-muted);
