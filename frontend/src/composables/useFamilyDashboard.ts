@@ -10,7 +10,7 @@ import { useUiStore } from '@/stores/ui'
 const POLL_MS = 5000
 const POLL_MAX_TICKS = 120 // ~10 min cap
 const RECHECK_MS = 5 * 60 * 1000
-import { formatDate } from '@/utils/format'
+import { formatDate, formatInvestmentDuration } from '@/utils/format'
 import {
   ASSET_META,
   RANGES,
@@ -44,6 +44,7 @@ export interface FamilyMember {
   id: number
   name: string
   totalInr: number
+  investmentDuration: string | null
 }
 
 export interface FamilySummary {
@@ -157,6 +158,9 @@ export function useFamilyDashboard(familyId: Ref<number>) {
           id: m.id,
           name: m.name,
           totalInr: data ? num(data.total_inr) : (previous?.totalInr ?? 0),
+          investmentDuration: data
+            ? formatInvestmentDuration(data.first_invested_on, data.as_of)
+            : (previous?.investmentDuration ?? null),
         }
       }),
     )

@@ -1716,6 +1716,8 @@ export interface components {
             category_mix?: components["schemas"]["AllocationBucket"][];
             /** Day Change Inr */
             day_change_inr?: string | null;
+            /** First Invested On */
+            first_invested_on?: string | null;
             /** Holdings */
             holdings?: components["schemas"]["HoldingValueRow"][];
             /** Holdings Count */

@@ -16,6 +16,8 @@ defineProps<{
   selectedReturn: PeriodReturn | null
   allTimeInvested: number | null
   allTimeReturn: PeriodReturn | null
+  investmentDuration?: string | null
+  memberDurations?: { id: number; name: string; investmentDuration: string | null }[]
 }>()
 const emit = defineEmits<{ 'change-period': [ReturnWindowKey] }>()
 
@@ -78,6 +80,21 @@ function formatReturnRate(ret: PeriodReturn): string | null {
       <span v-else class="kpi-na">Needs more history</span>
     </div>
     <div class="stat">
+      <span class="eyebrow">Investment duration</span>
+      <ul v-if="memberDurations?.length" class="member-durations">
+        <li v-for="member in memberDurations" :key="member.id">
+          <span class="member-name">{{ member.name }}</span>
+          <span v-if="member.investmentDuration" class="duration-value">
+            {{ member.investmentDuration }}
+          </span>
+          <span v-else class="kpi-na">Needs transaction history</span>
+        </li>
+      </ul>
+      <span v-else-if="investmentDuration" class="duration-value">{{ investmentDuration }}</span>
+      <span v-else class="kpi-na">Needs transaction history</span>
+      <span class="kpi-na">Since first recorded investment</span>
+    </div>
+    <div class="stat">
       <span class="eyebrow">Holdings</span>
       <span class="kpi-val">{{ holdingsCount }}</span>
     </div>
@@ -105,7 +122,7 @@ function formatReturnRate(ret: PeriodReturn): string | null {
 /* ---- stat strip ---- */
 .stat-strip {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.2fr) minmax(0, 0.55fr);
   gap: var(--fm-space-4);
   padding: var(--fm-space-4) var(--fm-space-5);
 }
@@ -159,6 +176,39 @@ function formatReturnRate(ret: PeriodReturn): string | null {
 .kpi-na {
   font-size: 0.6875rem;
   color: var(--fm-text-subtle);
+}
+.member-durations {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.member-durations li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.5rem;
+}
+.member-name {
+  color: var(--fm-text-muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.duration-value {
+  font-size: 0.95rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (min-width: 641px) and (max-width: 1100px) {
+  .stat-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .stat:nth-child(3n + 1) {
+    padding-left: 0;
+    border-left: none;
+  }
 }
 @media (max-width: 640px) {
   .stat-strip {

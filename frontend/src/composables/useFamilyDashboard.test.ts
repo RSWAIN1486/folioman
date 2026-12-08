@@ -64,7 +64,13 @@ function routeGet(path: string, init?: { params?: { path?: { investor_id?: numbe
   if (path.endsWith('/value-series')) return Promise.resolve({ data: { points: SERIES } })
   if (path.endsWith('/summary')) {
     const id = init?.params?.path?.investor_id
-    return Promise.resolve({ data: { total_inr: id === 10 ? '5000' : '3000' } })
+    return Promise.resolve({
+      data: {
+        total_inr: id === 10 ? '5000' : '3000',
+        as_of: '2025-06-01',
+        first_invested_on: id === 10 ? '2020-02-01' : '2022-05-20',
+      },
+    })
   }
   return Promise.resolve({ data: null })
 }
@@ -77,6 +83,18 @@ describe('useFamilyDashboard', () => {
     get.mockReset()
     post.mockReset()
     get.mockImplementation((path: string, init: never) => routeGet(path, init))
+  })
+
+  it('uses the acquisition and valuation dates for each family member separately', async () => {
+    const vm = useFamilyDashboard(ref(1))
+    await flush()
+
+    expect(
+      vm.members.value.map(({ name, investmentDuration }) => [name, investmentDuration]),
+    ).toEqual([
+      ['Rajesh', '5y 4m 0d'],
+      ['Priya', '3y 0m 12d'],
+    ])
   })
 
   it('refreshes the account prices and reloads combined values, chart data, and member totals', async () => {

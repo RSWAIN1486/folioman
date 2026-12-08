@@ -6,7 +6,7 @@ import type { ValueMarker } from '@/charts/valueMarkers'
 import { toIntegrityStatus, type IntegrityStatus } from '@/integrity/status'
 import { useIntegrityStore } from '@/stores/integrity'
 import { useUiStore } from '@/stores/ui'
-import { formatDate } from '@/utils/format'
+import { formatDate, formatInvestmentDuration } from '@/utils/format'
 import { usePortfolioReturns } from './usePortfolioReturns'
 import { usePriceRefresh } from './usePriceRefresh'
 export type { PeriodReturn, ReturnWindowKey } from './usePortfolioReturns'
@@ -82,6 +82,7 @@ export interface DashboardSummary {
   dayChangePercent: number | null
   xirr: number | null
   asOf: string
+  investmentDuration: string | null
   // total_inr is a last-known value (statement close / last computed day), not a
   // live valuation at as_of — e.g. NAVs not fetched yet. as_of is that value's date.
   isProvisional: boolean
@@ -119,6 +120,7 @@ const EMPTY: DashboardSummary = {
   dayChangePercent: null,
   xirr: null,
   asOf: '—',
+  investmentDuration: null,
   isProvisional: false,
   navsStale: false,
   navsAsOf: '',
@@ -384,6 +386,7 @@ export function useDashboard(investorId: Ref<number>) {
       dayChangePercent,
       xirr: s.xirr == null ? null : s.xirr * 100, // fraction → percent for the card
       asOf: `as of ${formatDate(s.as_of)}${s.is_provisional ? ' · provisional' : ''}`,
+      investmentDuration: formatInvestmentDuration(s.first_invested_on, s.as_of),
       isProvisional: s.is_provisional,
       navsStale: s.navs_stale ?? false,
       navsAsOf: s.navs_as_of ? formatDate(s.navs_as_of) : '',

@@ -18,7 +18,13 @@ from decimal import Decimal
 from django.db.models import Max, Q
 from folioman_core.fifo import InsufficientUnitsError, apply_fifo, net_units_from_transactions
 from folioman_core.models import Holding as CoreHolding
-from folioman_core.models import HoldingSource, Quote, SecurityType, TransactionType
+from folioman_core.models import (
+    HoldingSource,
+    Quote,
+    SecurityType,
+    TransactionSource,
+    TransactionType,
+)
 from folioman_core.reconciliation import TOLERANCE, IntegrityStatus
 from folioman_core.valuation import value_holdings
 from folioman_core.xirr import cashflows_from_transactions, compute_xirr
@@ -701,9 +707,18 @@ def build_investor_summary(
             is_provisional = True
 
     navs_as_of = _book_navs_as_of([investor], as_of, security_types)
+    acquisitions = (
+        investor.transactions.cost_basis()
+        .filter(date__lte=summary_as_of, transaction_type__in=_BUY_TYPES, units__gt=_ZERO)
+        .exclude(source=TransactionSource.CORPORATE_ACTION.value)
+    )
+    if security_types is not None:
+        acquisitions = acquisitions.filter(security__security_type__in=security_types)
+    first_invested_on = acquisitions.order_by("date").values_list("date", flat=True).first()
     return {
         "investor_id": investor.id,
         "as_of": summary_as_of,
+        "first_invested_on": first_invested_on,
         "total_inr": total_inr,
         "is_provisional": is_provisional,
         "navs_as_of": navs_as_of,

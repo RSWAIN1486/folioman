@@ -90,6 +90,29 @@ export function formatDate(iso: string | null | undefined): string {
   return Number.isNaN(d.getTime()) ? '—' : dateFmt.format(d)
 }
 
+/** Elapsed calendar time between ISO dates, with month-end anniversaries clamped. */
+export function formatInvestmentDuration(
+  startIso: string | null | undefined,
+  endIso: string,
+): string | null {
+  if (!startIso) return null
+  const start = new Date(`${startIso}T00:00:00Z`)
+  const end = new Date(`${endIso}T00:00:00Z`)
+  if (!Number.isFinite(+start) || !Number.isFinite(+end) || end < start) return null
+
+  const anniversary = (months: number) => {
+    const date = new Date(start)
+    date.setUTCMonth(date.getUTCMonth() + months + 1, 0)
+    date.setUTCDate(Math.min(start.getUTCDate(), date.getUTCDate()))
+    return date
+  }
+  let months =
+    (end.getUTCFullYear() - start.getUTCFullYear()) * 12 + end.getUTCMonth() - start.getUTCMonth()
+  if (anniversary(months) > end) months--
+  const days = Math.round((+end - +anniversary(months)) / 86_400_000)
+  return `${Math.floor(months / 12)}y ${months % 12}m ${days}d`
+}
+
 const dayMonthFmt = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short' })
 
 /** ISO date → "30 May"; for daily/weekly trend axes where the year is implied. */

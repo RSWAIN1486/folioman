@@ -288,6 +288,7 @@ const funds = computed(() =>
       :selected-return="selectedReturn"
       :all-time-invested="allTimeInvested"
       :all-time-return="allTimeReturn"
+      :investment-duration="summary.investmentDuration"
       @change-period="setReturnWindow"
     />
 

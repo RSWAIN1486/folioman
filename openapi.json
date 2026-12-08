@@ -1749,6 +1749,18 @@
             ],
             "title": "Day Change Inr"
           },
+          "first_invested_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Invested On"
+          },
           "holdings": {
             "items": {
               "$ref": "#/components/schemas/HoldingValueRow"

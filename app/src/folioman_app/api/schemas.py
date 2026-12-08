@@ -191,6 +191,7 @@ class InvestorSummaryOut(Schema):
 
     investor_id: int
     as_of: date
+    first_invested_on: date | None = None  # first recorded buy or transfer-in with verified history
     total_inr: Decimal
     # True when total_inr is the last *known* value (statement close or last
     # computed day) rather than a live-NAV valuation at as_of — e.g. NAVs not

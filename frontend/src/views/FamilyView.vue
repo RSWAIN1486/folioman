@@ -215,6 +215,7 @@ function openInvestor(investorId: number): void {
       :selected-return="selectedReturn"
       :all-time-invested="allTimeInvested"
       :all-time-return="allTimeReturn"
+      :member-durations="members"
       @change-period="setReturnWindow"
     />
 
