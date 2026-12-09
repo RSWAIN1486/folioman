@@ -293,4 +293,16 @@ const sources: Source[] = [
 .r-detail.is-error {
   color: var(--p-red-500, #ef4444);
 }
+@media (max-width: 640px) {
+  .hub,
+  .source {
+    padding: var(--fm-space-4);
+  }
+  .source {
+    gap: var(--fm-space-3);
+  }
+  .recent-head {
+    flex-wrap: wrap;
+  }
+}
 </style>

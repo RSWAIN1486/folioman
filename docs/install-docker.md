@@ -212,6 +212,9 @@ may require its own sign-in. The app shell is cached for faster launch, but you
 need a connection to use portfolio data. If Folioman offers a new version after
 a deployment, accept the update when you are not editing anything.
 
+To upload from your phone, tap **Import** in the bottom navigation and choose a
+CAS/eCAS PDF or a broker tradebook (CSV/XLSX) from your device's files.
+
 Investor and family records are scoped to the login that owns them. Installing
 on another phone does not share records with a different login or create a new
 user. A family group is for aggregating portfolios, not granting access.

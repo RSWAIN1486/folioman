@@ -456,13 +456,7 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
           @click="openCreateInvestor()"
         />
         <!-- Primary path: an import creates the investor from the CAS automatically. -->
-        <Button
-          v-if="!ui.isMobile"
-          label="Import"
-          icon="pi pi-download"
-          size="small"
-          @click="goImport"
-        />
+        <Button label="Import" icon="pi pi-download" size="small" @click="goImport" />
       </div>
     </header>
 
@@ -515,9 +509,10 @@ function confirmDeleteInvestor(inv: RosterInvestor): void {
         Import a CAS to get started — the investor is created automatically from the statement, with
         their full holdings.
       </p>
-      <div v-if="!ui.isMobile" class="empty-actions">
+      <div class="empty-actions">
         <Button label="Import" icon="pi pi-download" @click="goImport" />
         <Button
+          v-if="!ui.isMobile"
           label="Add manually"
           icon="pi pi-user-plus"
           severity="secondary"

@@ -19,6 +19,7 @@ interface NavLink {
   label: string
   icon: string
   to: RouteLocationRaw
+  mobileLabel?: string
   badge?: number
   children?: NavLink[]
   /** Pinned to the bottom of the rail, below a spacer (Import / Integrity / Settings). */
@@ -63,6 +64,7 @@ const navLinks = computed<NavLink[]>(() => {
     })
     links.push({
       label: 'Capital Gains',
+      mobileLabel: 'Gains',
       icon: 'pi pi-file-edit',
       to: { name: 'capital-gains', params: { investorId } },
     })
@@ -92,17 +94,7 @@ const navLinks = computed<NavLink[]>(() => {
 const topLinks = computed(() => navLinks.value.filter((l) => !l.footer))
 const footerLinks = computed(() => navLinks.value.filter((l) => l.footer))
 
-// Mobile bottom tab bar: primary destinations only. Import is desktop-only; any
-// other link (e.g. nothing extra today) is reachable via the scope switcher.
-const MOBILE_TABS = new Set([
-  'Investors',
-  'Dashboard',
-  'Integrity',
-  'Capital Gains',
-  'Family',
-  'Settings',
-])
-const mobileTabs = computed<NavLink[]>(() => navLinks.value.filter((l) => MOBILE_TABS.has(l.label)))
+const importing = computed(() => route.path.startsWith('/import/'))
 
 // In the collapsed icon rail, the label lives in a hover tooltip; an empty string
 // renders no tooltip (so the full sidebar and mobile rows stay tooltip-free).
@@ -205,6 +197,7 @@ onBeforeUnmount(() => {
           :to="link.to"
           class="nav-link"
           active-class="is-active"
+          :class="{ 'is-active': link.label === 'Import' && importing }"
         >
           <i :class="link.icon" />
           <span class="nav-label">{{ link.label }}</span>
@@ -273,11 +266,13 @@ onBeforeUnmount(() => {
     <!-- Mobile primary navigation: a fixed bottom tab bar (hidden on desktop). -->
     <nav class="bottom-tabs" aria-label="Primary">
       <RouterLink
-        v-for="tab in mobileTabs"
+        v-for="tab in navLinks"
         :key="tab.label"
         :to="tab.to"
         class="tab"
         active-class="is-active"
+        :class="{ 'is-active': tab.label === 'Import' && importing }"
+        :aria-label="tab.mobileLabel ? tab.label : undefined"
       >
         <span class="tab-icon">
           <i :class="tab.icon" />
@@ -285,7 +280,7 @@ onBeforeUnmount(() => {
             tab.badge
           }}</span>
         </span>
-        <span class="tab-label">{{ tab.label }}</span>
+        <span class="tab-label">{{ tab.mobileLabel ?? tab.label }}</span>
       </RouterLink>
     </nav>
 

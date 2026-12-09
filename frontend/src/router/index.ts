@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import type { RouteLocationRaw, RouteMeta, RouteRecordRaw } from 'vue-router'
+import type { RouteLocationRaw, RouteRecordRaw } from 'vue-router'
 import { useUiStore } from '@/stores/ui'
 import { useRosterStore } from '@/stores/roster'
 import { useAuthStore } from '@/stores/auth'
@@ -7,18 +7,6 @@ import { fetchSetupNeeded } from '@/api/setup'
 import DashboardView from '@/views/DashboardView.vue'
 import FamilyView from '@/views/FamilyView.vue'
 import SchemeDetailView from '@/views/SchemeDetailView.vue'
-
-declare module 'vue-router' {
-  interface RouteMeta {
-    /** Import/edit routes that aren't usable on a phone — guarded to a notice. */
-    desktopOnly?: boolean
-  }
-}
-
-/** Edit/import routes redirect to a "desktop only" notice when on a phone. */
-export function blockedOnMobile(meta: RouteMeta, isMobile: boolean): boolean {
-  return isMobile && meta.desktopOnly === true
-}
 
 /** Resolve a visit to the `/login` or `/setup` screen. Pure so it's unit-tested.
  *
@@ -136,7 +124,6 @@ const routes: RouteRecordRaw[] = [
     path: '/import',
     name: 'import',
     component: () => import('@/views/ImportHubView.vue'),
-    meta: { desktopOnly: true },
   },
   {
     // CAS/eCAS PDF — advisor-level: the statement identifies its own investor by
@@ -145,7 +132,6 @@ const routes: RouteRecordRaw[] = [
     path: '/import/cas',
     name: 'import-cas',
     component: () => import('@/views/ImportView.vue'),
-    meta: { desktopOnly: true },
   },
   {
     // Broker stock tradebook (CSV/XLSX) → canonical transaction ledger. Unlike a
@@ -153,7 +139,6 @@ const routes: RouteRecordRaw[] = [
     path: '/import/transactions',
     name: 'import-transactions',
     component: () => import('@/views/TradebookImportView.vue'),
-    meta: { desktopOnly: true },
   },
   {
     path: '/families/:familyId',
@@ -170,7 +155,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/desktop-only',
     name: 'desktop-only',
-    component: () => import('@/views/DesktopOnlyView.vue'),
+    redirect: { name: 'import' },
   },
   {
     // Server-mode sign-in. Never reached in desktop/local mode (no request 401s),
@@ -249,10 +234,6 @@ router.beforeEach(async (to) => {
     ui.selectInvestor(Number(investorId))
   } else if (typeof familyId === 'string') {
     ui.selectFamily(Number(familyId))
-  }
-  // Import/edit screens are desktop-only; on a phone, divert to the notice.
-  if (blockedOnMobile(to.meta, ui.isMobile)) {
-    return { name: 'desktop-only', query: { from: to.fullPath } }
   }
   return true
 })

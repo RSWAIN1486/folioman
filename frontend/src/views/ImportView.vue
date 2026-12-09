@@ -227,10 +227,16 @@ function goToDashboard(): void {
           @dragleave.prevent="dragging = false"
           @drop.prevent="onDrop"
         >
-          <input type="file" accept="application/pdf,.pdf" class="file-input" @change="pickFile" />
+          <input
+            type="file"
+            accept="application/pdf,.pdf"
+            class="file-input"
+            aria-label="Choose a CAS or eCAS PDF"
+            @change="pickFile"
+          />
           <i class="pi pi-file-pdf" aria-hidden="true" />
           <span v-if="file" class="file-name">{{ file.name }}</span>
-          <span v-else class="dropzone-hint">Drop a CAS PDF here, or click to browse</span>
+          <span v-else class="dropzone-hint">Choose a CAS or eCAS PDF</span>
         </label>
 
         <label class="field">
@@ -687,6 +693,7 @@ function goToDashboard(): void {
 }
 .file-name {
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .dropzone-hint {
   color: var(--fm-text-muted);
@@ -776,5 +783,24 @@ function goToDashboard(): void {
   flex-basis: 100%;
   font-size: 0.8125rem;
   color: var(--fm-text-muted);
+}
+@media (max-width: 640px) {
+  .import-page,
+  .card,
+  .dropzone {
+    padding: var(--fm-space-4);
+  }
+  .text-input,
+  .actions :deep(.p-button) {
+    min-height: 44px;
+  }
+  .actions,
+  .removals li {
+    flex-wrap: wrap;
+  }
+  .summary {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    overflow-wrap: anywhere;
+  }
 }
 </style>

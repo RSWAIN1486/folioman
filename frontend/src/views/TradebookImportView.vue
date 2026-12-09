@@ -377,6 +377,7 @@ watch(investorId, () => {
           option-label="label"
           option-value="value"
           placeholder="Choose an investor"
+          aria-label="Investor"
           filter
         />
       </label>
@@ -402,9 +403,8 @@ watch(investorId, () => {
           ><i class="pi pi-spin pi-spinner" aria-hidden="true" /> Reading…</span
         >
         <span v-else class="dropzone-hint">
-          Drop CSV/XLSX tradebooks here, or click to add —
-          <strong>you can select several</strong> (brokers often limit each export's date range, so
-          a full history comes as multiple files).
+          Choose CSV or XLSX tradebooks. <strong>You can select several files</strong> if your
+          broker splits the history across exports.
         </span>
       </label>
 
@@ -557,7 +557,7 @@ watch(investorId, () => {
           ><template v-if="account.broker"> · {{ account.broker }}</template
           >.
         </p>
-        <DataTable :value="previewRows" size="small" class="preview">
+        <DataTable :value="previewRows" size="small" :table-style="{ minWidth: '30rem' }">
           <Column field="date" header="Date" />
           <Column field="transaction_type" header="Type" />
           <Column field="name" header="Security" />
@@ -1000,5 +1000,36 @@ watch(investorId, () => {
 .reason {
   font-size: 0.8125rem;
   color: var(--fm-text-muted);
+}
+@media (max-width: 640px) {
+  .tb-page,
+  .card,
+  .dropzone {
+    padding: var(--fm-space-4);
+  }
+  .card {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .map-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--fm-space-1);
+  }
+  .text-input,
+  .card :deep(.p-select),
+  .actions :deep(.p-button),
+  .f-remove {
+    min-height: 44px;
+  }
+  .f-remove {
+    min-width: 44px;
+  }
+  .actions,
+  .recon li {
+    flex-wrap: wrap;
+  }
+  .scorecard {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 </style>
