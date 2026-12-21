@@ -76,6 +76,12 @@ const navLinks = computed<NavLink[]>(() => {
       to: { name: 'family', params: { familyId: ui.selectedFamilyId } },
     })
   }
+  links.push({
+    label: 'Cash Flow',
+    mobileLabel: 'Cash',
+    icon: 'pi pi-wallet',
+    to: { name: 'cash-flow' },
+  })
   // Footer (pinned bottom): Import is always available; Integrity is scoped.
   links.push({ label: 'Import', icon: 'pi pi-download', to: { name: 'import' }, footer: true })
   if (ui.selectedInvestorId !== null) {

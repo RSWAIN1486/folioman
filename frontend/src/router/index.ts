@@ -76,6 +76,16 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/InvestorsView.vue'),
   },
   {
+    path: '/cash-flow',
+    name: 'cash-flow',
+    component: () => import('@/views/CashFlowView.vue'),
+  },
+  {
+    path: '/import/bank',
+    name: 'import-bank',
+    component: () => import('@/views/BankImportView.vue'),
+  },
+  {
     path: '/investors/:investorId',
     redirect: (to) => ({ name: 'dashboard', params: { investorId: to.params.investorId } }),
   },

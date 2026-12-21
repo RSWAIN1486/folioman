@@ -404,7 +404,7 @@ async function saveInvestor(): Promise<void> {
 function confirmDeleteInvestor(inv: RosterInvestor): void {
   confirm.require({
     header: 'Delete investor',
-    message: `Delete "${inv.name}"? This removes their folios, holdings and transactions.`,
+    message: `Delete "${inv.name}"? This removes their folios, holdings, transactions, and any imported bank data.`,
     icon: 'pi pi-exclamation-triangle',
     rejectProps: { label: 'Cancel', severity: 'secondary', outlined: true },
     acceptProps: { label: 'Delete', severity: 'danger' },

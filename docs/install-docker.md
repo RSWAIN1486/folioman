@@ -223,6 +223,24 @@ If you change to a different hostname later, install from the new HTTPS address
 on each phone and remove the old icon. The installation is tied to its origin,
 not to the database backing it.
 
+## Cash Flow: import an ICICI salary account
+
+In the browser or phone PWA, go to **Import > Bank statement** or **Cash Flow >
+Import statement**. Choose the investor who owns the account, select the ICICI
+transaction-history export (`.xlsx`), and review the transaction dates and balance
+check before confirming. You can import several months at once and safely re-import
+overlapping dates. Only confirmed rows are saved; keep your original export separately.
+
+Use **Cash Flow** to select an account and month, review uncategorized transactions,
+and correct categories. Spending is **categorized spending**, not every debit: cash
+withdrawals, card bill payments, transfers and investments are tracked separately.
+This version does not infer credit-card purchases or match refunds to purchases.
+
+Bank records are scoped to the owning login. The workbook is parsed in the browser,
+the full account number is not stored, and transaction descriptions are encrypted
+using the existing Folioman key. Back up the database and key together. No bank
+credentials or external AI services are used.
+
 ## Backups
 
 Your data lives in two places — back up both:

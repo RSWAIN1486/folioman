@@ -44,6 +44,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cash-flow/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Bank Accounts */
+        get: operations["folioman_app_api_cash_flow_list_bank_accounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-flow/accounts/{account_id}/monthly": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Monthly Cash Flow */
+        get: operations["folioman_app_api_cash_flow_monthly_cash_flow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-flow/entries/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Category */
+        patch: operations["folioman_app_api_cash_flow_update_category"];
+        trace?: never;
+    };
+    "/api/cash-flow/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Statement */
+        post: operations["folioman_app_api_cash_flow_import_statement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/families/": {
         parameters: {
             query?: never;
@@ -1034,6 +1102,76 @@ export interface components {
             /** Value Inr */
             value_inr: string;
         };
+        /** BankAccountOut */
+        BankAccountOut: {
+            /** Id */
+            id: number;
+            /** Investor Id */
+            investor_id: number;
+            /** Investor Name */
+            investor_name: string;
+            /** Last Four */
+            last_four: string;
+        };
+        /** BankCategoryIn */
+        BankCategoryIn: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "uncategorized" | "salary" | "other_income" | "investment" | "investment_proceeds" | "transfer" | "card_payment" | "cash_withdrawal" | "refund" | "groceries" | "dining" | "housing" | "utilities" | "transport" | "shopping" | "health" | "entertainment" | "bank_fees" | "other_expense";
+        };
+        /** BankEntryIn */
+        BankEntryIn: {
+            /** Amount */
+            amount: number | string;
+            /** Balance */
+            balance: number | string;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Description */
+            description: string;
+        };
+        /** BankEntryOut */
+        BankEntryOut: {
+            /** Amount */
+            amount: string;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "uncategorized" | "salary" | "other_income" | "investment" | "investment_proceeds" | "transfer" | "card_payment" | "cash_withdrawal" | "refund" | "groceries" | "dining" | "housing" | "utilities" | "transport" | "shopping" | "health" | "entertainment" | "bank_fees" | "other_expense";
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Description */
+            description: string;
+            /** Id */
+            id: number;
+        };
+        /** BankImportIn */
+        BankImportIn: {
+            /** Account Number */
+            account_number: string;
+            /** Entries */
+            entries: components["schemas"]["BankEntryIn"][];
+            /** Investor Id */
+            investor_id: number;
+        };
+        /** BankImportOut */
+        BankImportOut: {
+            /** Account Id */
+            account_id: number;
+            /** Imported */
+            imported: number;
+            /** Skipped */
+            skipped: number;
+        };
         /**
          * CapitalGainRow
          * @description One realised disposal (FIFO lot) in the capital-gains view.
@@ -1819,6 +1957,33 @@ export interface components {
             /** Units */
             units?: number | string | null;
         };
+        /** MonthlyCashFlow */
+        MonthlyCashFlow: {
+            /** Cash Change */
+            cash_change: string;
+            /** Entries */
+            entries: components["schemas"]["BankEntryOut"][];
+            /** Income */
+            income: string;
+            /** Invested */
+            invested: string;
+            /** Month */
+            month: string | null;
+            /** Months */
+            months: string[];
+            /** Spending */
+            spending: string;
+            /** Spending By Category */
+            spending_by_category: {
+                [key: string]: string;
+            };
+            /** Uncategorized Count */
+            uncategorized_count: number;
+            /** Uncategorized In */
+            uncategorized_in: string;
+            /** Uncategorized Out */
+            uncategorized_out: string;
+        };
         /**
          * NavFreshnessOut
          * @description Settings 'NAV freshness' panel: per-security currency + refresh schedule.
@@ -2491,6 +2656,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccessOut"];
+                };
+            };
+        };
+    };
+    folioman_app_api_cash_flow_list_bank_accounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankAccountOut"][];
+                };
+            };
+        };
+    };
+    folioman_app_api_cash_flow_monthly_cash_flow: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyCashFlow"];
+                };
+            };
+        };
+    };
+    folioman_app_api_cash_flow_update_category: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankCategoryIn"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    folioman_app_api_cash_flow_import_statement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankImportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankImportOut"];
                 };
             };
         };

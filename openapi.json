@@ -130,6 +130,222 @@
         "title": "AssetMixRow",
         "type": "object"
       },
+      "BankAccountOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "investor_id": {
+            "title": "Investor Id",
+            "type": "integer"
+          },
+          "investor_name": {
+            "title": "Investor Name",
+            "type": "string"
+          },
+          "last_four": {
+            "title": "Last Four",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "investor_id",
+          "investor_name",
+          "last_four"
+        ],
+        "title": "BankAccountOut",
+        "type": "object"
+      },
+      "BankCategoryIn": {
+        "properties": {
+          "category": {
+            "enum": [
+              "uncategorized",
+              "salary",
+              "other_income",
+              "investment",
+              "investment_proceeds",
+              "transfer",
+              "card_payment",
+              "cash_withdrawal",
+              "refund",
+              "groceries",
+              "dining",
+              "housing",
+              "utilities",
+              "transport",
+              "shopping",
+              "health",
+              "entertainment",
+              "bank_fees",
+              "other_expense"
+            ],
+            "title": "Category",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category"
+        ],
+        "title": "BankCategoryIn",
+        "type": "object"
+      },
+      "BankEntryIn": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,17}0*$)\\d{0,14}\\.\\d{0,2}0*$)",
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "balance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,17}0*$)\\d{0,14}\\.\\d{0,2}0*$)",
+                "type": "string"
+              }
+            ],
+            "title": "Balance"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 1000,
+            "title": "Description",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "amount",
+          "balance",
+          "description"
+        ],
+        "title": "BankEntryIn",
+        "type": "object"
+      },
+      "BankEntryOut": {
+        "properties": {
+          "amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "uncategorized",
+              "salary",
+              "other_income",
+              "investment",
+              "investment_proceeds",
+              "transfer",
+              "card_payment",
+              "cash_withdrawal",
+              "refund",
+              "groceries",
+              "dining",
+              "housing",
+              "utilities",
+              "transport",
+              "shopping",
+              "health",
+              "entertainment",
+              "bank_fees",
+              "other_expense"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "amount",
+          "category",
+          "description"
+        ],
+        "title": "BankEntryOut",
+        "type": "object"
+      },
+      "BankImportIn": {
+        "properties": {
+          "account_number": {
+            "pattern": "^[0-9]{12}$",
+            "title": "Account Number",
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/BankEntryIn"
+            },
+            "maxItems": 3000,
+            "minItems": 1,
+            "title": "Entries",
+            "type": "array"
+          },
+          "investor_id": {
+            "title": "Investor Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "investor_id",
+          "account_number",
+          "entries"
+        ],
+        "title": "BankImportIn",
+        "type": "object"
+      },
+      "BankImportOut": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
+          "imported": {
+            "title": "Imported",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account_id",
+          "imported",
+          "skipped"
+        ],
+        "title": "BankImportOut",
+        "type": "object"
+      },
       "CapitalGainRow": {
         "description": "One realised disposal (FIFO lot) in the capital-gains view.",
         "properties": {
@@ -2044,6 +2260,94 @@
         "title": "ManualCorporateActionIn",
         "type": "object"
       },
+      "MonthlyCashFlow": {
+        "properties": {
+          "cash_change": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Cash Change",
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/BankEntryOut"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "income": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Income",
+            "type": "string"
+          },
+          "invested": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Invested",
+            "type": "string"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
+          "months": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Months",
+            "type": "array"
+          },
+          "spending": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Spending",
+            "type": "string"
+          },
+          "spending_by_category": {
+            "additionalProperties": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            "title": "Spending By Category",
+            "type": "object"
+          },
+          "uncategorized_count": {
+            "title": "Uncategorized Count",
+            "type": "integer"
+          },
+          "uncategorized_in": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Uncategorized In",
+            "type": "string"
+          },
+          "uncategorized_out": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Uncategorized Out",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "months",
+          "income",
+          "spending",
+          "invested",
+          "cash_change",
+          "uncategorized_count",
+          "uncategorized_in",
+          "uncategorized_out",
+          "spending_by_category",
+          "entries"
+        ],
+        "title": "MonthlyCashFlow",
+        "type": "object"
+      },
       "NavFreshnessOut": {
         "description": "Settings 'NAV freshness' panel: per-security currency + refresh schedule.",
         "properties": {
@@ -3678,6 +3982,148 @@
         "summary": "Refresh Token",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/cash-flow/accounts": {
+      "get": {
+        "operationId": "folioman_app_api_cash_flow_list_bank_accounts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BankAccountOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List Bank Accounts",
+        "tags": [
+          "cash-flow"
+        ]
+      }
+    },
+    "/api/cash-flow/accounts/{account_id}/monthly": {
+      "get": {
+        "operationId": "folioman_app_api_cash_flow_monthly_cash_flow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyCashFlow"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Monthly Cash Flow",
+        "tags": [
+          "cash-flow"
+        ]
+      }
+    },
+    "/api/cash-flow/entries/{entry_id}": {
+      "patch": {
+        "operationId": "folioman_app_api_cash_flow_update_category",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "title": "Entry Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankCategoryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "summary": "Update Category",
+        "tags": [
+          "cash-flow"
+        ]
+      }
+    },
+    "/api/cash-flow/import": {
+      "post": {
+        "operationId": "folioman_app_api_cash_flow_import_statement",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankImportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankImportOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Import Statement",
+        "tags": [
+          "cash-flow"
         ]
       }
     },

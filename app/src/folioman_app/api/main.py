@@ -12,6 +12,7 @@ from __future__ import annotations
 from ninja import NinjaAPI
 
 from folioman_app.api.auth import FoliomanAuth
+from folioman_app.api.cash_flow import router as cash_flow_router
 from folioman_app.api.exports import router as exports_router
 from folioman_app.api.families import router as families_router
 from folioman_app.api.health import router as health_router
@@ -39,3 +40,4 @@ api.add_router("/investors", imports_router)  # /investors/{id}/imports/... (job
 api.add_router("/investors", exports_router)  # /investors/{id}/exports/...
 api.add_router("/investors", integrity_router)  # /investors/{id}/integrity/...
 api.add_router("/families", families_router)
+api.add_router("/cash-flow", cash_flow_router)

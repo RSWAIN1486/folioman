@@ -31,6 +31,14 @@ interface Source {
 }
 const sources: Source[] = [
   {
+    to: { name: 'import-bank' },
+    icon: 'pi pi-wallet',
+    accent: 'var(--p-primary-color)',
+    title: 'Bank statement',
+    formats: 'ICICI XLSX',
+    blurb: 'Import your ICICI salary account into Cash Flow without connecting to your bank.',
+  },
+  {
     to: { name: 'import-cas' },
     icon: 'pi pi-file-pdf',
     accent: 'var(--fm-asset-equity)',
