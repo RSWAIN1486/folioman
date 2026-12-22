@@ -5072,6 +5072,23 @@
               "title": "Bar",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "end_month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Month"
+            }
           }
         ],
         "responses": {

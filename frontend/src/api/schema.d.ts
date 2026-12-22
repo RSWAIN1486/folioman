@@ -3275,6 +3275,7 @@ export interface operations {
             query: {
                 month: string;
                 bar: "income" | "spending" | "invested" | "left" | "excluded";
+                end_month?: string | null;
             };
             header?: never;
             path: {

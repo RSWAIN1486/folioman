@@ -232,7 +232,9 @@ check before confirming. Monthly, quarterly, yearly, and custom-range exports wo
 the same way (up to 3,000 rows per file). Overlapping dates are safe to re-import.
 Only confirmed rows are saved; keep your original export separately.
 
-Use **Cash Flow** to select an account and month. The chart counts all credits as
+Use **Cash Flow** to select an account and period. Use the arrows to move between
+calendar months, quarters, half-years or years, or choose **Custom range** for
+an inclusive start and end month. The chart counts all credits as
 income, investment debits as invested, and other debits as spending. Left over is
 income minus spending and investments, not the closing balance. Percentages are
 shares of income and are omitted when income is zero.

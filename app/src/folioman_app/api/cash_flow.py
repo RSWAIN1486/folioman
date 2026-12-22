@@ -465,15 +465,20 @@ def _cash_flow_rows(account, *, include_tags=False, include_descriptions=False):
 
 
 @router.get("/accounts/{account_id}/transactions", response=list[CashFlowContribution])
-def cash_flow_transactions(request, account_id: int, month: date, bar: CashFlowBar):
+def cash_flow_transactions(
+    request, account_id: int, month: date, bar: CashFlowBar, end_month: date | None = None
+):
     account = get_object_or_404(_accounts(request), pk=account_id)
     month = month.replace(day=1)
+    end_month = end_month.replace(day=1) if end_month else month
+    if end_month < month:
+        raise HttpError(422, "The end month must not precede the start month.")
     matches = {}
     for row, bucket, earned, posted in _cash_flow_rows(account):
         if row.cash_flow_excluded:
-            if bar == "excluded" and posted == month:
+            if bar == "excluded" and month <= posted <= end_month:
                 matches[row.id] = bucket
-        elif earned == month and bar in {bucket, "left"}:
+        elif month <= earned <= end_month and bar in {bucket, "left"}:
             matches[row.id] = bucket
     decrypt = get_fernet().decrypt
     rules = _tag_matcher(request)

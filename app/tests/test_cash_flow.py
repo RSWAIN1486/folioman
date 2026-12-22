@@ -115,6 +115,13 @@ def test_chart_drilldown_and_bulk_corrections(client, make_investor):
 
     november_income = rows("income", "2026-11-01")
     assert [row["date"] for row in november_income] == ["2026-10-31"]
+    period = {"month": "2026-10-01", "end_month": "2026-11-01", "bar": "left"}
+    combined = client.get(path, period).json()
+    assert len(combined) == 7
+    assert sum(
+        abs(Decimal(row["amount"])) * (1 if row["bucket"] == "income" else -1) for row in combined
+    ) == sum(Decimal(row["left_over"]) for row in client.get(account + "/overview").json())
+    assert client.get(path, {**period, "end_month": "2026-09-01"}).status_code == 422
     spend = rows("spending")
     ids = [row["id"] for row in spend[:2]]
     moved = sum(abs(Decimal(row["amount"])) for row in spend[:2])

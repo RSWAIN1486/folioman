@@ -13,6 +13,7 @@ type Action = Schemas['CashFlowEdit']['action']
 const props = defineProps<{
   accountId: number
   month: string
+  endMonth: string
   bar: Bar
   readOnly: boolean
 }>()
@@ -118,7 +119,10 @@ async function load() {
   try {
     rows.value = unwrap(
       await api.GET(path, {
-        params: { path: account(), query: { month: props.month, bar: props.bar } },
+        params: {
+          path: account(),
+          query: { month: props.month, end_month: props.endMonth, bar: props.bar },
+        },
       }),
       'Could not load transactions',
     )
@@ -169,7 +173,7 @@ async function apply(nextAction: Action | undefined) {
   <Dialog
     :visible="true"
     modal
-    :header="`${labels[bar]} transactions · ${formatMonthYear(month)}`"
+    :header="`${labels[bar]} transactions · ${formatMonthYear(month)}${month === endMonth ? '' : ' to ' + formatMonthYear(endMonth)}`"
     :style="{ width: 'min(43rem, 94vw)', maxHeight: '90dvh' }"
     :pt="{ content: { class: 'cash-flow-dialog-content' } }"
     :closable="!saving"
@@ -181,7 +185,7 @@ async function apply(nextAction: Action | undefined) {
     <p v-else-if="!rows.length">
       {{
         bar === 'excluded'
-          ? 'No excluded transactions posted this month.'
+          ? 'No excluded transactions posted in this period.'
           : 'No transactions in this view.'
       }}
     </p>

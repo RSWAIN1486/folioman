@@ -11,6 +11,12 @@ import CashFlowTransactions from '@/components/CashFlowTransactions.vue'
 import { useWriteLock } from '@/composables/useWriteLock'
 import { useUiStore } from '@/stores/ui'
 import { formatDate, formatInrPaise, formatMonthYear } from '@/utils/format'
+import {
+  aggregateCashFlow,
+  calendarRange,
+  shiftMonth,
+  type PeriodMode,
+} from '@/utils/cashFlowPeriod'
 
 const route = useRoute()
 const ui = useUiStore()
@@ -19,6 +25,16 @@ const accounts = ref<Schemas['BankAccountOut'][]>([])
 const accountId = ref<number | null>(null)
 const months = ref<Schemas['MonthlyOverviewRow'][]>([])
 const month = ref<string | null>(null)
+const mode = ref<PeriodMode>('monthly')
+const customStart = ref('')
+const customEnd = ref('')
+const periodOptions = [
+  { label: 'Monthly', value: 'monthly' },
+  { label: 'Quarterly', value: 'quarterly' },
+  { label: 'Half-yearly', value: 'half-yearly' },
+  { label: 'Yearly', value: 'yearly' },
+  { label: 'Custom range', value: 'custom' },
+]
 const loading = ref(true)
 const error = ref('')
 const clearOpen = ref(false)
@@ -26,13 +42,18 @@ const clearMonths = ref<string[]>([])
 const clearing = ref(false)
 const clearError = ref('')
 type Bar = 'income' | 'spending' | 'invested' | 'left' | 'excluded'
-const drilldown = ref<{ accountId: number; month: string; bar: Bar }>()
+const drilldown = ref<{ accountId: number; month: string; endMonth: string; bar: Bar }>()
 function openTransactions(bar: Bar) {
-  if (accountId.value !== null && month.value)
-    drilldown.value = { accountId: accountId.value, month: month.value, bar }
+  if (accountId.value !== null && range.value)
+    drilldown.value = {
+      accountId: accountId.value,
+      month: range.value.start,
+      endMonth: range.value.end,
+      bar,
+    }
 }
 function refreshTotals() {
-  if (drilldown.value) void loadOverview(drilldown.value.accountId, drilldown.value.month)
+  if (drilldown.value) void loadOverview(drilldown.value.accountId, month.value)
 }
 let request = 0
 
@@ -42,9 +63,39 @@ const accountOptions = computed(() =>
     value: account.id,
   })),
 )
-const monthOptions = computed(() =>
-  months.value.map(({ month }) => ({ label: formatMonthYear(month), value: month })),
-)
+const newest = computed(() => months.value[0]?.month)
+const oldest = computed(() => months.value.at(-1)?.month)
+const range = computed(() => {
+  if (mode.value !== 'custom') return month.value ? calendarRange(month.value, mode.value) : null
+  const valid = /^\d{4}-(0[1-9]|1[0-2])$/
+  if (
+    !valid.test(customStart.value) ||
+    !valid.test(customEnd.value) ||
+    customStart.value > customEnd.value
+  )
+    return null
+  return { start: customStart.value + '-01', end: customEnd.value + '-01' }
+})
+const periodLabel = computed(() => {
+  const value = range.value
+  if (!value) return ''
+  if (mode.value === 'yearly') return value.start.slice(0, 4)
+  return value.start === value.end
+    ? formatMonthYear(value.start)
+    : `${formatMonthYear(value.start)} to ${formatMonthYear(value.end)}`
+})
+function stepPeriod(direction: -1 | 1) {
+  if (!range.value || mode.value === 'custom' || !oldest.value || !newest.value) return
+  const next = shiftMonth(direction < 0 ? range.value.start : range.value.end, direction)
+  month.value = next < oldest.value ? oldest.value : next > newest.value ? newest.value : next
+}
+function chooseMode(value: PeriodMode) {
+  if (value === 'custom' && range.value) {
+    customStart.value = range.value.start.slice(0, 7)
+    customEnd.value = range.value.end.slice(0, 7)
+  }
+  mode.value = value
+}
 const postedMonthOptions = computed(() =>
   months.value
     .filter(({ first_posted }) => first_posted !== null)
@@ -53,7 +104,7 @@ const postedMonthOptions = computed(() =>
 const selectedAccount = computed(() =>
   accountOptions.value.find(({ value }) => value === accountId.value),
 )
-const current = computed(() => months.value.find((row) => row.month === month.value))
+const current = computed(() => range.value && aggregateCashFlow(months.value, range.value))
 const bars = computed(() => {
   const row = current.value
   if (!row) return []
@@ -73,9 +124,9 @@ const bars = computed(() => {
     exclusions: item.key === 'left' ? [] : (row.excluded_highlights?.[item.key] ?? []),
     valueText: formatInrPaise(item.value),
     percent: Number(row.income) > 0 ? percent.format(item.value / Number(row.income)) : '—',
-    zero: (-min / span) * 100,
+    zero: span === 1 && max === min ? 0 : (-min / span) * 100,
     start: ((Math.min(0, item.value) - min) / span) * 100,
-    width: (Math.abs(item.value) / span) * 100,
+    height: (Math.abs(item.value) / span) * 100,
   }))
 })
 
@@ -94,7 +145,13 @@ async function loadOverview(id: number, preferredMonth: string | null = null) {
     )
     if (version !== request) return
     months.value = rows
-    month.value = rows.find((row) => row.month === preferredMonth)?.month ?? rows[0]?.month ?? null
+    month.value =
+      preferredMonth &&
+      rows.length &&
+      rows[rows.length - 1].month <= preferredMonth &&
+      preferredMonth <= rows[0].month
+        ? preferredMonth
+        : (rows[0]?.month ?? null)
   } catch (err) {
     if (version === request)
       error.value = err instanceof Error ? err.message : 'Could not load cash flow.'
@@ -105,7 +162,13 @@ async function loadOverview(id: number, preferredMonth: string | null = null) {
 
 function openClearMonths() {
   clearError.value = ''
-  clearMonths.value = current.value?.first_posted ? [current.value.month] : []
+  const period = range.value
+  clearMonths.value =
+    period && mode.value === 'monthly'
+      ? postedMonthOptions.value
+          .filter(({ value }) => period.start <= value && value <= period.end)
+          .map(({ value }) => value)
+      : []
   clearOpen.value = true
 }
 
@@ -137,7 +200,10 @@ async function removeMonths() {
 }
 
 watch(accountId, (id) => {
-  if (id !== null) void loadOverview(id)
+  if (id !== null) {
+    mode.value = 'monthly'
+    void loadOverview(id)
+  }
 })
 
 onMounted(async () => {
@@ -181,12 +247,13 @@ onMounted(async () => {
         aria-label="Bank account"
       />
       <Select
-        v-if="monthOptions.length"
-        v-model="month"
-        :options="monthOptions"
+        v-if="newest"
+        :model-value="mode"
+        :options="periodOptions"
         option-label="label"
         option-value="value"
-        aria-label="Statement month"
+        aria-label="Period type"
+        @update:model-value="chooseMode"
       />
       <Button
         v-if="!readOnly && postedMonthOptions.length"
@@ -197,6 +264,29 @@ onMounted(async () => {
         @click="openClearMonths"
       />
     </div>
+    <div v-if="newest && mode === 'custom'" class="filters range-fields">
+      <label>From <input v-model="customStart" type="month" /></label>
+      <label>Through <input v-model="customEnd" type="month" /></label>
+    </div>
+    <nav v-else-if="range" class="period-nav" aria-label="Cash Flow period">
+      <Button
+        icon="pi pi-chevron-left"
+        text
+        severity="secondary"
+        aria-label="Previous period"
+        :disabled="!oldest || range.start <= oldest"
+        @click="stepPeriod(-1)"
+      />
+      <strong aria-live="polite">{{ periodLabel }}</strong>
+      <Button
+        icon="pi pi-chevron-right"
+        text
+        severity="secondary"
+        aria-label="Next period"
+        :disabled="!newest || range.end >= newest"
+        @click="stepPeriod(1)"
+      />
+    </nav>
     <Dialog
       v-model:visible="clearOpen"
       modal
@@ -249,57 +339,59 @@ onMounted(async () => {
       @close="drilldown = undefined"
       @changed="refreshTotals"
     />
-    <p v-else-if="loading" class="muted" role="status">Loading cash flow...</p>
+    <p v-if="loading" class="muted" role="status">Loading cash flow...</p>
     <figure v-else-if="current" class="chart">
       <figcaption>
-        <h2>{{ formatMonthYear(current.month) }}</h2>
+        <h2>{{ periodLabel }}</h2>
         <p v-if="current.first_posted" class="muted">
           Transactions on file: {{ formatDate(current.first_posted) }} to
           {{ formatDate(current.last_posted) }}
         </p>
       </figcaption>
-      <button
-        v-for="bar in bars"
-        :key="bar.key"
-        type="button"
-        class="bar-row"
-        :class="bar.key"
-        :aria-label="`View ${bar.label} transactions: ${bar.valueText}`"
-        @click="openTransactions(bar.key)"
-      >
-        <span class="bar-caption">
-          <span>{{ bar.label }}</span>
-          <span class="bar-number"
-            ><strong>{{ bar.valueText }}</strong
-            ><span class="muted">{{ bar.percent }}</span></span
-          >
-        </span>
-        <span class="track" aria-hidden="true">
-          <span class="zero" :style="{ left: bar.zero + '%' }" />
-          <span
-            class="fill"
-            :class="{ negative: bar.value < 0 }"
-            :style="{ left: bar.start + '%', width: bar.width + '%' }"
-          />
-        </span>
-        <span v-if="bar.highlights.length || bar.exclusions.length" class="highlights">
-          <span v-for="item in bar.highlights" :key="item.tag" class="highlight">
-            {{ item.tag }} · {{ formatInrPaise(item.amount) }}
+      <div class="columns">
+        <button
+          v-for="bar in bars"
+          :key="bar.key"
+          type="button"
+          class="bar-row"
+          :class="bar.key"
+          :aria-label="`View ${bar.label} transactions: ${bar.valueText}`"
+          @click="openTransactions(bar.key)"
+        >
+          <span class="track" aria-hidden="true">
+            <span
+              class="fill"
+              :class="{ negative: bar.value < 0 }"
+              :style="{ bottom: bar.start + '%', height: bar.height + '%' }"
+            />
+            <span class="zero" :style="{ bottom: bar.zero + '%' }" />
           </span>
-          <span
-            v-for="item in bar.exclusions"
-            :key="`excluded:${item.tag}`"
-            class="highlight excluded"
-          >
-            {{
-              item.tag === 'Excluded payment' || item.tag === 'Excluded credit'
-                ? item.tag
-                : `Excluded: ${item.tag}`
-            }}
-            · {{ formatInrPaise(item.amount) }}
+          <span class="bar-caption">
+            <span>{{ bar.label }}</span>
+            <span class="bar-number">
+              <strong>{{ bar.valueText }}</strong>
+              <span class="muted">{{ bar.percent }}</span>
+            </span>
           </span>
-        </span>
-      </button>
+          <span v-if="bar.highlights.length || bar.exclusions.length" class="highlights">
+            <span v-for="item in bar.highlights" :key="item.tag" class="highlight">
+              {{ item.tag }} · {{ formatInrPaise(item.amount) }}
+            </span>
+            <span
+              v-for="item in bar.exclusions"
+              :key="`excluded:${item.tag}`"
+              class="highlight excluded"
+            >
+              {{
+                item.tag === 'Excluded payment' || item.tag === 'Excluded credit'
+                  ? item.tag
+                  : `Excluded: ${item.tag}`
+              }}
+              · {{ formatInrPaise(item.amount) }}
+            </span>
+          </span>
+        </button>
+      </div>
       <p class="muted">
         Percentages are shares of income, when there is income. Left over = income − spending −
         invested.
@@ -316,7 +408,15 @@ onMounted(async () => {
         @click="openTransactions('excluded')"
       />
     </figure>
-    <p v-else class="muted">Import an ICICI statement to see your monthly cash flow.</p>
+    <p v-else-if="!error" class="muted">
+      {{
+        !newest
+          ? 'Import an ICICI statement to see your cash flow.'
+          : !range
+            ? 'Choose a start and end month in chronological order.'
+            : 'No transactions in this period.'
+      }}
+    </p>
   </section>
 </template>
 
@@ -329,14 +429,46 @@ onMounted(async () => {
   gap: var(--fm-space-4);
 }
 header,
-.filters,
-.bar-caption,
-.bar-number {
+.filters {
   display: flex;
   align-items: baseline;
   gap: var(--fm-space-3);
 }
+.period-nav {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  width: fit-content;
+  background: var(--fm-surface);
+  border: 1px solid var(--fm-border-subtle);
+  border-radius: var(--fm-radius-lg);
+}
+.period-nav button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.range-fields label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.range-fields input {
+  font: inherit;
+  color: inherit;
+  background: var(--fm-surface);
+  border: 1px solid var(--fm-border-subtle);
+  border-radius: var(--fm-radius-sm);
+  padding: 0.5rem;
+  min-height: 44px;
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(0.3rem, 2vw, 1.25rem);
+}
 .bar-row {
+  align-self: start;
   width: 100%;
   border: 0;
   border-radius: var(--fm-radius-sm);
@@ -346,6 +478,15 @@ header,
   font: inherit;
   cursor: pointer;
 }
+.bar-caption,
+.bar-number {
+  display: grid;
+  gap: 0.15rem;
+  justify-items: center;
+}
+.bar-caption {
+  margin-top: 0.65rem;
+}
 .bar-row:hover .bar-caption > span:first-child {
   text-decoration: underline;
 }
@@ -354,6 +495,7 @@ header,
   flex-wrap: wrap;
   gap: 0.4rem;
   margin-top: 0.55rem;
+  justify-content: center;
 }
 .highlight {
   background: var(--fm-surface-raised);
@@ -371,8 +513,7 @@ header,
   border-style: dashed;
   color: var(--fm-text-muted);
 }
-header,
-.bar-caption {
+header {
   justify-content: space-between;
 }
 header,
@@ -419,27 +560,27 @@ h2 {
 }
 .bar-number {
   font-variant-numeric: tabular-nums;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  text-align: right;
+  font-size: clamp(0.74rem, 1.8vw, 1rem);
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 .track {
   display: block;
   margin-top: var(--fm-space-2);
-  height: 1.1rem;
+  height: clamp(8rem, 29vw, 16rem);
   position: relative;
   border-radius: var(--fm-radius-sm);
   background: var(--fm-surface-raised);
 }
 .zero {
   position: absolute;
-  inset-block: 0;
-  width: 1px;
+  inset-inline: 0;
+  height: 1px;
   background: var(--fm-text-muted);
 }
 .fill {
   position: absolute;
-  inset-block: 0;
+  inset-inline: 16%;
   border-radius: inherit;
   background: var(--fm-verified);
 }
@@ -459,6 +600,14 @@ h2 {
   .chart {
     padding: var(--fm-space-4);
     gap: var(--fm-space-4);
+  }
+  .bar-caption {
+    font-size: 0.8rem;
+  }
+  .highlight {
+    font-size: 0.69rem;
+    padding-inline: 0.28rem;
+    max-width: 100%;
   }
 }
 </style>
