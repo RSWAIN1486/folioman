@@ -129,6 +129,9 @@ const bars = computed(() => {
     height: (Math.abs(item.value) / span) * 100,
   }))
 })
+const taggedBars = computed(() =>
+  bars.value.filter((bar) => bar.highlights.length || bar.exclusions.length),
+)
 
 async function loadOverview(id: number, preferredMonth: string | null = null) {
   const version = ++request
@@ -373,25 +376,30 @@ onMounted(async () => {
               <span class="muted">{{ bar.percent }}</span>
             </span>
           </span>
-          <span v-if="bar.highlights.length || bar.exclusions.length" class="highlights">
-            <span v-for="item in bar.highlights" :key="item.tag" class="highlight">
-              {{ item.tag }} · {{ formatInrPaise(item.amount) }}
-            </span>
-            <span
-              v-for="item in bar.exclusions"
-              :key="`excluded:${item.tag}`"
-              class="highlight excluded"
-            >
-              {{
-                item.tag === 'Excluded payment' || item.tag === 'Excluded credit'
-                  ? item.tag
-                  : `Excluded: ${item.tag}`
-              }}
-              · {{ formatInrPaise(item.amount) }}
-            </span>
-          </span>
         </button>
       </div>
+      <section v-if="taggedBars.length" class="tag-breakdown" aria-label="Transaction highlights">
+        <h3>Transaction highlights</h3>
+        <div class="tag-groups">
+          <div v-for="bar in taggedBars" :key="bar.key" class="tag-group" :class="bar.key">
+            <h4><span aria-hidden="true" />{{ bar.label }}</h4>
+            <ul>
+              <li v-for="item in bar.highlights" :key="item.tag">
+                <span>{{ item.tag }}</span>
+                <strong>{{ formatInrPaise(item.amount) }}</strong>
+              </li>
+              <li v-for="item in bar.exclusions" :key="`excluded:${item.tag}`" class="excluded">
+                <span>{{
+                  item.tag === 'Excluded payment' || item.tag === 'Excluded credit'
+                    ? item.tag
+                    : `Excluded: ${item.tag}`
+                }}</span>
+                <strong>{{ formatInrPaise(item.amount) }}</strong>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
       <p class="muted">
         Percentages are shares of income, when there is income. Left over = income − spending −
         invested.
@@ -490,27 +498,67 @@ header,
 .bar-row:hover .bar-caption > span:first-child {
   text-decoration: underline;
 }
-.highlights {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-top: 0.55rem;
-  justify-content: center;
-}
-.highlight {
-  background: var(--fm-surface-raised);
-  border: 1px solid var(--fm-border-subtle);
-  padding: 0.2rem 0.55rem;
-  border-radius: 1rem;
-  font-size: 0.8rem;
+.tag-breakdown {
+  border-top: 1px solid var(--fm-border-subtle);
+  padding-top: var(--fm-space-4);
   text-align: left;
+}
+.tag-breakdown h3 {
+  margin: 0 0 0.7rem;
+  font-size: 0.85rem;
+}
+.tag-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.75rem 1rem;
+}
+.tag-group {
+  min-width: 0;
+  padding: 0.65rem 0.8rem;
+  background: var(--fm-surface-raised);
+  border-radius: var(--fm-radius-sm);
+}
+.tag-group h4 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.35rem;
+  font-size: 0.8rem;
+}
+.tag-group h4 span {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--fm-verified);
+}
+.tag-group.spending h4 span {
+  background: var(--fm-asset-gold);
+}
+.tag-group.invested h4 span {
+  background: var(--fm-asset-intl);
+}
+.tag-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tag-group li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding-block: 0.25rem;
+  font-size: 0.8rem;
   overflow-wrap: anywhere;
+}
+.tag-group li strong {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .excluded-button {
   justify-self: start;
 }
-.highlight.excluded {
-  border-style: dashed;
+.tag-group li.excluded {
   color: var(--fm-text-muted);
 }
 header {
@@ -603,11 +651,6 @@ h2 {
   }
   .bar-caption {
     font-size: 0.8rem;
-  }
-  .highlight {
-    font-size: 0.69rem;
-    padding-inline: 0.28rem;
-    max-width: 100%;
   }
 }
 </style>
