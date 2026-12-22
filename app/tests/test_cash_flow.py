@@ -183,7 +183,7 @@ def test_cash_flow_tags_follow_rows_and_threshold_survives_model_changes(client,
     assert edit("tag", tag=" Car  buy ").status_code == 204
     assert all(r["tag"] == "Car buy" for r in client.get(path, params).json())
     assert b"Car buy" not in BankTransaction.objects.get(id=ids[0]).cash_flow_tag_encrypted
-    assert highlights("spending") == [{"tag": "Car buy", "amount": "2500.32"}]
+    assert highlights("spending") == [{"tag": "Car buy", "amount": "2700.35"}]
     november = client.get(path, {"month": "2026-11-01", "bar": "income"}).json()[0]["id"]
     other_account = BankAccount.objects.create(
         investor_id=statement["investor_id"], fingerprint="other", last_four="4321"
@@ -221,7 +221,7 @@ def test_cash_flow_tags_follow_rows_and_threshold_survives_model_changes(client,
     assert client.post(IMPORT, statement, content_type="application/json").status_code == 200
     assert edit("invested").status_code == 204
     assert not highlights("spending")
-    assert highlights("invested") == [{"tag": "Car payment", "amount": "2500.32"}]
+    assert highlights("invested") == [{"tag": "Car payment", "amount": "2700.35"}]
     assert edit("exclude").status_code == 204
     assert not highlights("invested")
     assert client.get(account + "/overview").json()[-1]["excluded_highlights"]["invested"] == [

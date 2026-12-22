@@ -259,8 +259,9 @@ To correct a total without deleting bank rows, click its bar and select transact
 Move them between Income, Spending, and Invested, or exclude them from the chart.
 Restore excluded transactions from their posting month. Re-importing identical rows
 keeps these chart corrections.
-Use **Add or edit tag** to label selected transactions. Tagged transactions at or
-above the minimum amount appear below their bar; set the minimum under
+Use **Add or edit tag** to label selected transactions. A tag appears in the
+highlights when its total for the selected period and category reaches the minimum.
+Set the minimum under
 **Settings → General → Cash Flow highlights**. The default is ₹10,000.
 Excluded transactions appear separately under their category in the bank posting
 month, regardless of the threshold. They do not contribute to chart totals.

@@ -324,7 +324,7 @@ async function exportTransactions(): Promise<void> {
       <article class="card setting block">
         <div class="setting-text">
           <h2>Cash Flow highlights</h2>
-          <p>Show tagged transactions at or above this amount under their monthly bar.</p>
+          <p>Show a tag when its total for the selected period and category reaches this amount.</p>
         </div>
         <form
           v-if="savedThreshold !== null"

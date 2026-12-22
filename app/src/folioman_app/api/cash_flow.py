@@ -560,7 +560,6 @@ def _format_highlights(buckets):
 @router.get("/accounts/{account_id}/overview", response=list[MonthlyOverviewRow])
 def account_overview(request, account_id: int):
     account = get_object_or_404(_accounts(request), pk=account_id)
-    threshold = _highlight_threshold(request)
     decrypt = get_fernet().decrypt
     rules = _tag_matcher(request)
     by_month = defaultdict(
@@ -590,10 +589,9 @@ def account_overview(request, account_id: int):
             continue
         target = by_month[earned]
         target[bucket] += abs(entry.amount)
-        if abs(entry.amount) >= threshold:
-            tag = _effective_tag(entry, bucket, rules, decrypt)
-            if tag:
-                target["highlights"][bucket][tag] += abs(entry.amount)
+        tag = _effective_tag(entry, bucket, rules, decrypt)
+        if tag:
+            target["highlights"][bucket][tag] += abs(entry.amount)
         if posted != earned:
             source["salary_adjusted"] = target["salary_adjusted"] = True
     return [

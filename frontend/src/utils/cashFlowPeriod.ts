@@ -18,7 +18,7 @@ export function calendarRange(month: string, mode: Exclude<PeriodMode, 'custom'>
   return { start, end: shiftMonth(start, length - 1) }
 }
 
-export function aggregateCashFlow(months: Overview[], { start, end }: MonthRange) {
+export function aggregateCashFlow(months: Overview[], { start, end }: MonthRange, threshold = 0) {
   const rows = months.filter(({ month }) => start <= month && month <= end)
   if (!rows.length) return null
   const sum = (key: 'income' | 'spending' | 'invested' | 'left_over') =>
@@ -32,6 +32,7 @@ export function aggregateCashFlow(months: Overview[], { start, end }: MonthRange
         }
       }
       return [...totals]
+        .filter(([, amount]) => key === 'excluded_highlights' || amount >= threshold * 100)
         .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
         .map(([tag, amount]) => ({ tag, amount: amount / 100 }))
     }

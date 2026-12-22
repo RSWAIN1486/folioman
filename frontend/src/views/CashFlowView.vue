@@ -24,6 +24,7 @@ const { readOnly } = useWriteLock()
 const accounts = ref<Schemas['BankAccountOut'][]>([])
 const accountId = ref<number | null>(null)
 const months = ref<Schemas['MonthlyOverviewRow'][]>([])
+const highlightThreshold = ref(10_000)
 const month = ref<string | null>(null)
 const mode = ref<PeriodMode>('monthly')
 const customStart = ref('')
@@ -104,7 +105,9 @@ const postedMonthOptions = computed(() =>
 const selectedAccount = computed(() =>
   accountOptions.value.find(({ value }) => value === accountId.value),
 )
-const current = computed(() => range.value && aggregateCashFlow(months.value, range.value))
+const current = computed(
+  () => range.value && aggregateCashFlow(months.value, range.value, highlightThreshold.value),
+)
 const bars = computed(() => {
   const row = current.value
   if (!row) return []
@@ -140,13 +143,16 @@ async function loadOverview(id: number, preferredMonth: string | null = null) {
   loading.value = true
   error.value = ''
   try {
-    const rows = unwrap(
-      await api.GET('/api/cash-flow/accounts/{account_id}/overview', {
+    const [overview, settings] = await Promise.all([
+      api.GET('/api/cash-flow/accounts/{account_id}/overview', {
         params: { path: { account_id: id } },
       }),
-      'Could not load cash flow',
-    )
+      api.GET('/api/cash-flow/highlight-settings'),
+    ])
+    const rows = unwrap(overview, 'Could not load cash flow')
+    const { threshold } = unwrap(settings, 'Could not load the highlight threshold')
     if (version !== request) return
+    highlightThreshold.value = threshold
     months.value = rows
     month.value =
       preferredMonth &&

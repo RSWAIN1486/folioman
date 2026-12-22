@@ -29,10 +29,12 @@ describe('Cash Flow periods', () => {
         excluded_highlights: { spending: [{ tag: 'Car', amount: '9.00' }] },
       }
     }
-    const result = aggregateCashFlow(['2026-12-01', '2026-11-01', '2026-10-01'].map(row), {
+    const months = ['2026-12-01', '2026-11-01', '2026-10-01'].map(row)
+    const range = {
       start: '2026-10-01',
       end: '2026-11-01',
-    })
+    }
+    const result = aggregateCashFlow(months, range, 800)
     expect(result).toMatchObject({
       income: 1000.02,
       spending: 802.04,
@@ -42,5 +44,9 @@ describe('Cash Flow periods', () => {
       highlights: { spending: [{ tag: 'Rent', amount: 802.04 }] },
       excluded_highlights: { spending: [{ tag: 'Car', amount: 18 }] },
     })
+    expect(aggregateCashFlow(months, range, 803)?.highlights.spending).toEqual([])
+    expect(
+      aggregateCashFlow(months, { ...range, end: range.start }, 800)?.highlights.spending,
+    ).toEqual([])
   })
 })
