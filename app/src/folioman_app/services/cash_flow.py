@@ -51,7 +51,9 @@ SPENDING = frozenset(
 def classify(description: str, amount: Decimal) -> Category:
     text = description.upper()
     if amount > 0:
-        if re.search(r"\bSALARY\b", text):
+        if re.search(r"\bREIMB(?:URSE(?:D|MENT[S]?)?)?\b", text):
+            return "other_income"
+        if re.search(r"\b(?:SALARY|PAYROLL|WAGES)\b", text):
             return "salary"
         if re.search(r"\b(?:INTEREST PAID|INT[ .-]PD|SAVINGS INTEREST)\b", text):
             return "other_income"
@@ -60,7 +62,7 @@ def classify(description: str, amount: Decimal) -> Category:
         if re.search(r"\b(?:MUTUAL FUND|MF REDEMPTION|MF REDEEM)\b", text):
             return "investment_proceeds"
     else:
-        if re.search(r"\b(?:MUTUAL FUND|SIP INSTALLMENT)\b", text):
+        if re.search(r"\b(?:MUTUAL\s+FUN(?:DS?)?|SIP INSTALLMENT)\b", text):
             return "investment"
         if re.search(r"\b(?:CREDIT CARD PAYMENT|CREDIT CARD BILL|CC BILL PAYMENT)\b", text):
             return "card_payment"

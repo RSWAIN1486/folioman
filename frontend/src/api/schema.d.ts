@@ -61,6 +61,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cash-flow/accounts/{account_id}/apply-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Review */
+        post: operations["folioman_app_api_cash_flow_apply_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-flow/accounts/{account_id}/clear-months": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clear Cash Flow Months */
+        post: operations["folioman_app_api_cash_flow_clear_cash_flow_months"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cash-flow/accounts/{account_id}/monthly": {
         parameters: {
             query?: never;
@@ -76,6 +110,76 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/cash-flow/accounts/{account_id}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Account Overview */
+        get: operations["folioman_app_api_cash_flow_account_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-flow/accounts/{account_id}/review-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review Settings */
+        get: operations["folioman_app_api_cash_flow_review_settings"];
+        /** Save Review Settings */
+        put: operations["folioman_app_api_cash_flow_save_review_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-flow/accounts/{account_id}/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suggest Categories */
+        post: operations["folioman_app_api_cash_flow_suggest_categories"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-flow/accounts/{account_id}/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cash Flow Transactions */
+        get: operations["folioman_app_api_cash_flow_cash_flow_transactions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit Cash Flow Transactions */
+        patch: operations["folioman_app_api_cash_flow_edit_cash_flow_transactions"];
         trace?: never;
     };
     "/api/cash-flow/entries/{entry_id}": {
@@ -106,6 +210,41 @@ export interface paths {
         put?: never;
         /** Import Statement */
         post: operations["folioman_app_api_cash_flow_import_statement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-flow/import-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Notes */
+        post: operations["folioman_app_api_cash_flow_import_notes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-flow/model-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cash Flow Model Settings */
+        get: operations["folioman_app_api_cash_flow_cash_flow_model_settings"];
+        /** Save Cash Flow Model Settings */
+        put: operations["folioman_app_api_cash_flow_save_cash_flow_model_settings"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1095,6 +1234,11 @@ export interface components {
             /** Updated */
             updated: number;
         };
+        /** ApplyReviewIn */
+        ApplyReviewIn: {
+            /** Entries */
+            entries: components["schemas"]["BankCategoryUpdate"][];
+        };
         /** AssetMixRow */
         AssetMixRow: {
             /** Security Type */
@@ -1120,6 +1264,20 @@ export interface components {
              * @enum {string}
              */
             category: "uncategorized" | "salary" | "other_income" | "investment" | "investment_proceeds" | "transfer" | "card_payment" | "cash_withdrawal" | "refund" | "groceries" | "dining" | "housing" | "utilities" | "transport" | "shopping" | "health" | "entertainment" | "bank_fees" | "other_expense";
+            /** Salary Month */
+            salary_month?: string | null;
+        };
+        /** BankCategoryUpdate */
+        BankCategoryUpdate: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "uncategorized" | "salary" | "other_income" | "investment" | "investment_proceeds" | "transfer" | "card_payment" | "cash_withdrawal" | "refund" | "groceries" | "dining" | "housing" | "utilities" | "transport" | "shopping" | "health" | "entertainment" | "bank_fees" | "other_expense";
+            /** Id */
+            id: number;
+            /** Salary Month */
+            salary_month?: string | null;
         };
         /** BankEntryIn */
         BankEntryIn: {
@@ -1153,6 +1311,15 @@ export interface components {
             description: string;
             /** Id */
             id: number;
+            /** Salary Month */
+            salary_month: string | null;
+        };
+        /** BankImportAccount */
+        BankImportAccount: {
+            /** Account Number */
+            account_number: string;
+            /** Investor Id */
+            investor_id: number;
         };
         /** BankImportIn */
         BankImportIn: {
@@ -1162,6 +1329,13 @@ export interface components {
             entries: components["schemas"]["BankEntryIn"][];
             /** Investor Id */
             investor_id: number;
+            /** Notes */
+            notes?: string | null;
+        };
+        /** BankImportNotes */
+        BankImportNotes: {
+            /** Notes */
+            notes: string;
         };
         /** BankImportOut */
         BankImportOut: {
@@ -1169,8 +1343,29 @@ export interface components {
             account_id: number;
             /** Imported */
             imported: number;
+            /** Removed */
+            removed: number;
             /** Skipped */
             skipped: number;
+            /**
+             * Warning
+             * @default
+             */
+            warning: string;
+        };
+        /** BankSuggestion */
+        BankSuggestion: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "uncategorized" | "salary" | "other_income" | "investment" | "investment_proceeds" | "transfer" | "card_payment" | "cash_withdrawal" | "refund" | "groceries" | "dining" | "housing" | "utilities" | "transport" | "shopping" | "health" | "entertainment" | "bank_fees" | "other_expense";
+            /** Id */
+            id: number;
+            /** Salary Month */
+            salary_month?: string | null;
+            /** Source */
+            source: string;
         };
         /**
          * CapitalGainRow
@@ -1289,6 +1484,70 @@ export interface components {
              * @default 0
              */
             transaction_count: number;
+        };
+        /** CashFlowContribution */
+        CashFlowContribution: {
+            /** Amount */
+            amount: string;
+            /**
+             * Bucket
+             * @enum {string}
+             */
+            bucket: "income" | "spending" | "invested";
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Description */
+            description: string;
+            /** Id */
+            id: number;
+        };
+        /** CashFlowEdit */
+        CashFlowEdit: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "income" | "spending" | "invested" | "exclude" | "include" | "reset";
+            /** Ids */
+            ids: number[];
+        };
+        /** CashFlowModelIn */
+        CashFlowModelIn: {
+            /** Model */
+            model?: string | null;
+        };
+        /** CashFlowModelOut */
+        CashFlowModelOut: {
+            /** Enabled */
+            enabled: boolean;
+            /** Model */
+            model?: string | null;
+            /** Options */
+            options: {
+                [key: string]: string;
+            };
+            /** Provider */
+            provider: string;
+            /** Server Model */
+            server_model: string;
+        };
+        /** CashFlowRules */
+        CashFlowRules: {
+            /** Rules */
+            rules?: components["schemas"]["Rule"][];
+        };
+        /** ClearCashFlowMonthsIn */
+        ClearCashFlowMonthsIn: {
+            /** Months */
+            months: string[];
+        };
+        /** ClearCashFlowMonthsOut */
+        ClearCashFlowMonthsOut: {
+            /** Removed */
+            removed: number;
         };
         /** CreateAdminIn */
         CreateAdminIn: {
@@ -1971,6 +2230,12 @@ export interface components {
             month: string | null;
             /** Months */
             months: string[];
+            /** Salary Earned */
+            salary_earned: string;
+            /** Salary Received */
+            salary_received: string;
+            /** Salary Unassigned */
+            salary_unassigned: string;
             /** Spending */
             spending: string;
             /** Spending By Category */
@@ -1983,6 +2248,28 @@ export interface components {
             uncategorized_in: string;
             /** Uncategorized Out */
             uncategorized_out: string;
+        };
+        /** MonthlyOverviewRow */
+        MonthlyOverviewRow: {
+            /** First Posted */
+            first_posted: string | null;
+            /** Income */
+            income: string;
+            /** Invested */
+            invested: string;
+            /** Last Posted */
+            last_posted: string | null;
+            /** Left Over */
+            left_over: string;
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Salary Adjusted */
+            salary_adjusted: boolean;
+            /** Spending */
+            spending: string;
         };
         /**
          * NavFreshnessOut
@@ -2138,6 +2425,30 @@ export interface components {
             /** Removed */
             removed: number;
         };
+        /** ReviewIn */
+        ReviewIn: {
+            /**
+             * After
+             * @default 0
+             */
+            after: number;
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+        };
+        /** ReviewSettings */
+        ReviewSettings: {
+            /** Ai Enabled */
+            ai_enabled: boolean;
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
+            /** Rules */
+            rules?: components["schemas"]["Rule"][];
+        };
         /**
          * RosterAggregateOut
          * @description Advisor-wide roster header (net worth + counts + integrity roll-up) plus a
@@ -2172,6 +2483,16 @@ export interface components {
             tax_ready_count: number;
             /** Total Inr */
             total_inr: string;
+        };
+        /** Rule */
+        Rule: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "uncategorized" | "salary" | "other_income" | "investment" | "investment_proceeds" | "transfer" | "card_payment" | "cash_withdrawal" | "refund" | "groceries" | "dining" | "housing" | "utilities" | "transport" | "shopping" | "health" | "entertainment" | "bank_fees" | "other_expense";
+            /** Keyword */
+            keyword: string;
         };
         /** Schedule112ARequest */
         Schedule112ARequest: {
@@ -2350,6 +2671,22 @@ export interface components {
             isin: string;
             /** Name */
             name: string;
+        };
+        /** SuggestedReview */
+        SuggestedReview: {
+            /** Examined */
+            examined: number;
+            /** Next After */
+            next_after?: number | null;
+            /** Remaining */
+            remaining: number;
+            /** Suggestions */
+            suggestions: components["schemas"]["BankSuggestion"][];
+            /**
+             * Warning
+             * @default
+             */
+            warning: string;
         };
         /** TokenObtainIn */
         TokenObtainIn: {
@@ -2680,6 +3017,56 @@ export interface operations {
             };
         };
     };
+    folioman_app_api_cash_flow_apply_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyReviewIn"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    folioman_app_api_cash_flow_clear_cash_flow_months: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClearCashFlowMonthsIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClearCashFlowMonthsOut"];
+                };
+            };
+        };
+    };
     folioman_app_api_cash_flow_monthly_cash_flow: {
         parameters: {
             query?: {
@@ -2701,6 +3088,149 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MonthlyCashFlow"];
                 };
+            };
+        };
+    };
+    folioman_app_api_cash_flow_account_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyOverviewRow"][];
+                };
+            };
+        };
+    };
+    folioman_app_api_cash_flow_review_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewSettings"];
+                };
+            };
+        };
+    };
+    folioman_app_api_cash_flow_save_review_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashFlowRules"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    folioman_app_api_cash_flow_suggest_categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestedReview"];
+                };
+            };
+        };
+    };
+    folioman_app_api_cash_flow_cash_flow_transactions: {
+        parameters: {
+            query: {
+                month: string;
+                bar: "income" | "spending" | "invested" | "left" | "excluded";
+            };
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashFlowContribution"][];
+                };
+            };
+        };
+    };
+    folioman_app_api_cash_flow_edit_cash_flow_transactions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashFlowEdit"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -2748,6 +3278,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BankImportOut"];
+                };
+            };
+        };
+    };
+    folioman_app_api_cash_flow_import_notes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankImportAccount"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankImportNotes"];
+                };
+            };
+        };
+    };
+    folioman_app_api_cash_flow_cash_flow_model_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashFlowModelOut"];
+                };
+            };
+        };
+    };
+    folioman_app_api_cash_flow_save_cash_flow_model_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashFlowModelIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashFlowModelOut"];
                 };
             };
         };

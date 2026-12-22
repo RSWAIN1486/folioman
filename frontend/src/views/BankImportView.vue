@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
@@ -19,7 +19,36 @@ const investorId = ref(ui.selectedInvestorId)
 const statement = ref<Awaited<ReturnType<typeof parseIciciStatement>> | null>(null)
 const working = ref(false)
 const error = ref('')
+const notes = ref('')
+const notesLoading = ref(false)
+const notesError = ref('')
 const investors = computed(() => (roster.usingSeed ? [] : roster.investors))
+
+watch([statement, investorId], async ([file, owner], _old, onCleanup) => {
+  let active = true
+  onCleanup(() => {
+    active = false
+  })
+  notes.value = ''
+  notesError.value = ''
+  notesLoading.value = false
+  if (!file || owner === null || readOnly.value) return
+  notesLoading.value = true
+  try {
+    const result = unwrap(
+      await api.POST('/api/cash-flow/import-notes', {
+        body: { investor_id: owner, account_number: file.accountNumber },
+      }),
+      'Could not load saved notes',
+    )
+    if (active) notes.value = result.notes
+  } catch (err) {
+    if (active)
+      notesError.value = err instanceof Error ? err.message : 'Could not load saved notes.'
+  } finally {
+    if (active) notesLoading.value = false
+  }
+})
 
 async function pickFile(event: Event) {
   const input = event.target as HTMLInputElement
@@ -39,7 +68,15 @@ async function pickFile(event: Event) {
 }
 
 async function commit() {
-  if (working.value || readOnly.value || !statement.value || investorId.value == null) return
+  if (
+    working.value ||
+    notesLoading.value ||
+    notesError.value ||
+    readOnly.value ||
+    !statement.value ||
+    investorId.value == null
+  )
+    return
   working.value = true
   error.value = ''
   try {
@@ -49,6 +86,7 @@ async function commit() {
           investor_id: investorId.value,
           account_number: statement.value.accountNumber,
           entries: statement.value.entries,
+          notes: notes.value,
         },
       }),
       'Could not import the statement',
@@ -56,8 +94,14 @@ async function commit() {
     ui.notify({
       severity: 'success',
       summary: 'Bank statement imported',
-      detail: `${result.imported} new transactions. ${result.skipped} already on file.`,
+      detail: `${result.imported} added, ${result.skipped} matched, ${result.removed} removed.`,
     })
+    if (result.warning)
+      ui.notify({
+        severity: 'warn',
+        summary: 'Import used default rules where needed',
+        detail: result.warning,
+      })
     await router.push({ name: 'cash-flow', query: { account: result.account_id } })
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Could not import the statement.'
@@ -72,9 +116,9 @@ async function commit() {
     <RouterLink :to="{ name: 'import' }" class="muted">Back to Import</RouterLink>
     <h1>Import an ICICI statement</h1>
     <p class="muted">
-      Choose the Excel transaction-history export. The workbook stays in your browser. On
-      confirmation, Folioman receives the account number to identify the account and saves only a
-      protected identifier, its last four digits, and the transaction rows.
+      Upload an Excel transaction-history export for any date range. The workbook stays in your
+      browser. On confirmation, Folioman receives the account number to identify the account and
+      saves only a protected identifier, its last four digits, and the transaction rows.
     </p>
     <Message v-if="readOnly" severity="info" :closable="false"
       >Import is disabled in read-only mode.</Message
@@ -117,29 +161,30 @@ async function commit() {
           <dt>Closing balance</dt>
           <dd>{{ formatInrPaise(statement.closing) }}</dd>
         </dl>
-        <p class="muted">Re-importing the same rows will skip duplicates.</p>
-        <div class="preview" role="region" aria-label="Sample transactions" tabindex="0">
-          <table>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Description</th>
-                <th>Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(entry, i) in statement.entries.slice(0, 5)" :key="i">
-                <td>{{ formatDate(entry.date) }}</td>
-                <td>{{ entry.description }}</td>
-                <td>{{ formatInrPaise(entry.amount) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <p class="muted">
+          This statement replaces transactions for this account within the dates above. Dates
+          outside that range are kept.
+        </p>
+        <label for="import-notes">Import notes <span class="muted">(optional)</span></label>
+        <textarea
+          id="import-notes"
+          v-model="notes"
+          rows="4"
+          maxlength="2000"
+          :disabled="working || notesLoading || investorId == null || !!notesError"
+          placeholder="Transactions with MUTUAL FUN are investments"
+        />
+        <p class="muted">
+          One note per line. Notes are saved for this account and shared with the configured AI when
+          there are relevant debits or salary credits. Don’t include private identifiers. Salary
+          near the first (within three days either way) counts toward that month unless the
+          statement names a different salary month. Leave notes blank for default rules.
+        </p>
+        <Message v-if="notesError" severity="error" :closable="false">{{ notesError }}</Message>
         <Button
           label="Confirm import"
           icon="pi pi-upload"
-          :disabled="investorId == null || readOnly"
+          :disabled="investorId == null || readOnly || notesLoading || !!notesError"
           :loading="working"
           @click="commit"
         />
@@ -185,25 +230,14 @@ dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
-.preview {
-  min-width: 0;
-  overflow: auto;
-}
-table {
+textarea {
   width: 100%;
-  border-collapse: collapse;
-}
-th,
-td {
-  padding: var(--fm-space-2);
-  border-bottom: 1px solid var(--fm-border-subtle);
-  text-align: left;
-}
-td:nth-child(2) {
-  overflow-wrap: anywhere;
-  min-width: 9rem;
-}
-td:last-child {
-  white-space: nowrap;
+  padding: var(--fm-space-3);
+  resize: vertical;
+  font: inherit;
+  color: var(--fm-text);
+  background: var(--fm-surface-raised);
+  border: 1px solid var(--fm-border-subtle);
+  border-radius: var(--fm-radius-sm);
 }
 </style>

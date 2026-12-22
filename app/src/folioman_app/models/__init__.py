@@ -5,7 +5,7 @@ what `django.apps` imports). master = global reference data; ledger / integrity
 / licensing layer on top.
 """
 
-from folioman_app.models.cash_flow import BankAccount, BankTransaction
+from folioman_app.models.cash_flow import BankAccount, BankTransaction, CashFlowPreference
 from folioman_app.models.integrity import SecurityIntegrityStatus
 from folioman_app.models.jobs import ImportJob, ImportQuarantine
 from folioman_app.models.ledger import (
@@ -33,6 +33,7 @@ __all__ = [
     "AppliedCorporateAction",
     "BankAccount",
     "BankTransaction",
+    "CashFlowPreference",
     "CorporateActionReference",
     "FXRate",
     "Family",

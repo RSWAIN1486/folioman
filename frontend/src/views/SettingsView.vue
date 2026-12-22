@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import SelectButton from 'primevue/selectbutton'
+import Select from 'primevue/select'
 import Button from 'primevue/button'
 import { api, type Schemas } from '@/api/client'
 import { useUiStore, type ThemePreference } from '@/stores/ui'
@@ -31,6 +32,55 @@ const ui = useUiStore()
 const auth = useAuthStore()
 const roster = useRosterStore()
 const router = useRouter()
+const cashFlowModel = ref<Schemas['CashFlowModelOut']>()
+const savingCashFlowModel = ref(false)
+const cashFlowModelError = ref('')
+const cashFlowModels = computed(() => {
+  const settings = cashFlowModel.value
+  return settings
+    ? [
+        {
+          value: '',
+          label: `Server default (${settings.options[settings.server_model] ?? settings.server_model})`,
+        },
+        ...Object.entries(settings.options).map(([value, label]) => ({ value, label })),
+      ]
+    : []
+})
+
+async function loadCashFlowModel(): Promise<void> {
+  try {
+    const { data } = await api.GET('/api/cash-flow/model-settings')
+    if (!data) throw new Error()
+    cashFlowModel.value = data
+  } catch {
+    cashFlowModelError.value = 'Could not load Cash Flow AI settings.'
+  }
+}
+
+async function saveCashFlowModel(value: string): Promise<void> {
+  savingCashFlowModel.value = true
+  cashFlowModelError.value = ''
+  try {
+    const { data } = await api.PUT('/api/cash-flow/model-settings', {
+      body: { model: value || null },
+    })
+    if (!data) throw new Error()
+    cashFlowModel.value = data
+  } catch {
+    cashFlowModelError.value = 'Could not save the model. Try again.'
+  } finally {
+    savingCashFlowModel.value = false
+  }
+}
+
+watch(
+  activeTab,
+  (tab) => {
+    if (tab === 'general' && !cashFlowModel.value) void loadCashFlowModel()
+  },
+  { immediate: true },
+)
 
 // The Account card (sign out) is server-mode only: in desktop/local mode there's
 // no login, so the auth store never holds a token.
@@ -209,6 +259,31 @@ async function exportTransactions(): Promise<void> {
             <span class="opt-label">{{ option.label }}</span>
           </template>
         </SelectButton>
+      </article>
+
+      <article class="card setting">
+        <div class="setting-text">
+          <h2><i class="pi pi-sparkles" /> Cash Flow AI</h2>
+          <p id="cash-flow-model-help">
+            Gemini model for bank statement imports with notes. Your API key stays on the server.
+          </p>
+          <p v-if="cashFlowModel && cashFlowModel.provider !== 'gemini'" class="hint">
+            This preference applies when the server uses Gemini.
+          </p>
+          <p v-if="cashFlowModelError" role="alert" class="hint">{{ cashFlowModelError }}</p>
+        </div>
+        <Select
+          v-if="cashFlowModel"
+          input-id="cash-flow-model"
+          aria-label="Cash Flow Gemini model"
+          aria-describedby="cash-flow-model-help"
+          :model-value="cashFlowModel.model ?? ''"
+          :options="cashFlowModels"
+          :disabled="savingCashFlowModel"
+          option-label="label"
+          option-value="value"
+          @update:model-value="saveCashFlowModel"
+        />
       </article>
 
       <!-- Privacy -->

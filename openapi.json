@@ -111,6 +111,24 @@
         "title": "ApplyCorporateActionOut",
         "type": "object"
       },
+      "ApplyReviewIn": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/BankCategoryUpdate"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Entries",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "title": "ApplyReviewIn",
+        "type": "object"
+      },
       "AssetMixRow": {
         "properties": {
           "security_type": {
@@ -184,12 +202,75 @@
             ],
             "title": "Category",
             "type": "string"
+          },
+          "salary_month": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Month"
           }
         },
         "required": [
           "category"
         ],
         "title": "BankCategoryIn",
+        "type": "object"
+      },
+      "BankCategoryUpdate": {
+        "properties": {
+          "category": {
+            "enum": [
+              "uncategorized",
+              "salary",
+              "other_income",
+              "investment",
+              "investment_proceeds",
+              "transfer",
+              "card_payment",
+              "cash_withdrawal",
+              "refund",
+              "groceries",
+              "dining",
+              "housing",
+              "utilities",
+              "transport",
+              "shopping",
+              "health",
+              "entertainment",
+              "bank_fees",
+              "other_expense"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "salary_month": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Month"
+          }
+        },
+        "required": [
+          "category",
+          "id"
+        ],
+        "title": "BankCategoryUpdate",
         "type": "object"
       },
       "BankEntryIn": {
@@ -282,6 +363,18 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "salary_month": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Month"
           }
         },
         "required": [
@@ -289,9 +382,29 @@
           "date",
           "amount",
           "category",
-          "description"
+          "description",
+          "salary_month"
         ],
         "title": "BankEntryOut",
+        "type": "object"
+      },
+      "BankImportAccount": {
+        "properties": {
+          "account_number": {
+            "pattern": "^[0-9]{12}$",
+            "title": "Account Number",
+            "type": "string"
+          },
+          "investor_id": {
+            "title": "Investor Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "investor_id",
+          "account_number"
+        ],
+        "title": "BankImportAccount",
         "type": "object"
       },
       "BankImportIn": {
@@ -313,6 +426,18 @@
           "investor_id": {
             "title": "Investor Id",
             "type": "integer"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
           }
         },
         "required": [
@@ -321,6 +446,19 @@
           "entries"
         ],
         "title": "BankImportIn",
+        "type": "object"
+      },
+      "BankImportNotes": {
+        "properties": {
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          }
+        },
+        "required": [
+          "notes"
+        ],
+        "title": "BankImportNotes",
         "type": "object"
       },
       "BankImportOut": {
@@ -333,17 +471,83 @@
             "title": "Imported",
             "type": "integer"
           },
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          },
           "skipped": {
             "title": "Skipped",
             "type": "integer"
+          },
+          "warning": {
+            "default": "",
+            "title": "Warning",
+            "type": "string"
           }
         },
         "required": [
           "account_id",
           "imported",
-          "skipped"
+          "skipped",
+          "removed"
         ],
         "title": "BankImportOut",
+        "type": "object"
+      },
+      "BankSuggestion": {
+        "properties": {
+          "category": {
+            "enum": [
+              "uncategorized",
+              "salary",
+              "other_income",
+              "investment",
+              "investment_proceeds",
+              "transfer",
+              "card_payment",
+              "cash_withdrawal",
+              "refund",
+              "groceries",
+              "dining",
+              "housing",
+              "utilities",
+              "transport",
+              "shopping",
+              "health",
+              "entertainment",
+              "bank_fees",
+              "other_expense"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "salary_month": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Month"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "id",
+          "source"
+        ],
+        "title": "BankSuggestion",
         "type": "object"
       },
       "CapitalGainRow": {
@@ -569,6 +773,184 @@
           "pan_masked"
         ],
         "title": "CasPreviewOut",
+        "type": "object"
+      },
+      "CashFlowContribution": {
+        "properties": {
+          "amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "bucket": {
+            "enum": [
+              "income",
+              "spending",
+              "invested"
+            ],
+            "title": "Bucket",
+            "type": "string"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "amount",
+          "description",
+          "bucket"
+        ],
+        "title": "CashFlowContribution",
+        "type": "object"
+      },
+      "CashFlowEdit": {
+        "properties": {
+          "action": {
+            "enum": [
+              "income",
+              "spending",
+              "invested",
+              "exclude",
+              "include",
+              "reset"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 3000,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids",
+          "action"
+        ],
+        "title": "CashFlowEdit",
+        "type": "object"
+      },
+      "CashFlowModelIn": {
+        "properties": {
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          }
+        },
+        "title": "CashFlowModelIn",
+        "type": "object"
+      },
+      "CashFlowModelOut": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "options": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "object"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "server_model": {
+            "title": "Server Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "server_model",
+          "provider",
+          "enabled",
+          "options"
+        ],
+        "title": "CashFlowModelOut",
+        "type": "object"
+      },
+      "CashFlowRules": {
+        "properties": {
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/Rule"
+            },
+            "maxItems": 30,
+            "title": "Rules",
+            "type": "array"
+          }
+        },
+        "title": "CashFlowRules",
+        "type": "object"
+      },
+      "ClearCashFlowMonthsIn": {
+        "properties": {
+          "months": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "maxItems": 120,
+            "minItems": 1,
+            "title": "Months",
+            "type": "array"
+          }
+        },
+        "required": [
+          "months"
+        ],
+        "title": "ClearCashFlowMonthsIn",
+        "type": "object"
+      },
+      "ClearCashFlowMonthsOut": {
+        "properties": {
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "removed"
+        ],
+        "title": "ClearCashFlowMonthsOut",
         "type": "object"
       },
       "CreateAdminIn": {
@@ -2304,6 +2686,21 @@
             "title": "Months",
             "type": "array"
           },
+          "salary_earned": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Salary Earned",
+            "type": "string"
+          },
+          "salary_received": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Salary Received",
+            "type": "string"
+          },
+          "salary_unassigned": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Salary Unassigned",
+            "type": "string"
+          },
           "spending": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Spending",
@@ -2336,6 +2733,9 @@
           "month",
           "months",
           "income",
+          "salary_received",
+          "salary_earned",
+          "salary_unassigned",
           "spending",
           "invested",
           "cash_change",
@@ -2346,6 +2746,75 @@
           "entries"
         ],
         "title": "MonthlyCashFlow",
+        "type": "object"
+      },
+      "MonthlyOverviewRow": {
+        "properties": {
+          "first_posted": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Posted"
+          },
+          "income": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Income",
+            "type": "string"
+          },
+          "invested": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Invested",
+            "type": "string"
+          },
+          "last_posted": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Posted"
+          },
+          "left_over": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Left Over",
+            "type": "string"
+          },
+          "month": {
+            "format": "date",
+            "title": "Month",
+            "type": "string"
+          },
+          "salary_adjusted": {
+            "title": "Salary Adjusted",
+            "type": "boolean"
+          },
+          "spending": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Spending",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "first_posted",
+          "last_posted",
+          "income",
+          "spending",
+          "invested",
+          "left_over",
+          "salary_adjusted"
+        ],
+        "title": "MonthlyOverviewRow",
         "type": "object"
       },
       "NavFreshnessOut": {
@@ -2746,6 +3215,57 @@
         "title": "RemoveOpeningLotOut",
         "type": "object"
       },
+      "ReviewIn": {
+        "properties": {
+          "after": {
+            "default": 0,
+            "minimum": 0,
+            "title": "After",
+            "type": "integer"
+          },
+          "month": {
+            "format": "date",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "ReviewIn",
+        "type": "object"
+      },
+      "ReviewSettings": {
+        "properties": {
+          "ai_enabled": {
+            "title": "Ai Enabled",
+            "type": "boolean"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/Rule"
+            },
+            "maxItems": 30,
+            "title": "Rules",
+            "type": "array"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "ai_enabled"
+        ],
+        "title": "ReviewSettings",
+        "type": "object"
+      },
       "RosterAggregateOut": {
         "description": "Advisor-wide roster header (net worth + counts + integrity roll-up) plus a\nlean per-investor row for the list \u2014 one request for the whole landing page.",
         "properties": {
@@ -2819,6 +3339,47 @@
           "snapshot_count"
         ],
         "title": "RosterAggregateOut",
+        "type": "object"
+      },
+      "Rule": {
+        "properties": {
+          "category": {
+            "enum": [
+              "uncategorized",
+              "salary",
+              "other_income",
+              "investment",
+              "investment_proceeds",
+              "transfer",
+              "card_payment",
+              "cash_withdrawal",
+              "refund",
+              "groceries",
+              "dining",
+              "housing",
+              "utilities",
+              "transport",
+              "shopping",
+              "health",
+              "entertainment",
+              "bank_fees",
+              "other_expense"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "keyword": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Keyword",
+            "type": "string"
+          }
+        },
+        "required": [
+          "keyword",
+          "category"
+        ],
+        "title": "Rule",
         "type": "object"
       },
       "Schedule112ARequest": {
@@ -3320,6 +3881,48 @@
           "isin"
         ],
         "title": "SuggestedParent",
+        "type": "object"
+      },
+      "SuggestedReview": {
+        "properties": {
+          "examined": {
+            "title": "Examined",
+            "type": "integer"
+          },
+          "next_after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After"
+          },
+          "remaining": {
+            "title": "Remaining",
+            "type": "integer"
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/BankSuggestion"
+            },
+            "title": "Suggestions",
+            "type": "array"
+          },
+          "warning": {
+            "default": "",
+            "title": "Warning",
+            "type": "string"
+          }
+        },
+        "required": [
+          "suggestions",
+          "remaining",
+          "examined"
+        ],
+        "title": "SuggestedReview",
         "type": "object"
       },
       "TokenObtainIn": {
@@ -4011,6 +4614,83 @@
         ]
       }
     },
+    "/api/cash-flow/accounts/{account_id}/apply-review": {
+      "post": {
+        "operationId": "folioman_app_api_cash_flow_apply_review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyReviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "summary": "Apply Review",
+        "tags": [
+          "cash-flow"
+        ]
+      }
+    },
+    "/api/cash-flow/accounts/{account_id}/clear-months": {
+      "post": {
+        "operationId": "folioman_app_api_cash_flow_clear_cash_flow_months",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClearCashFlowMonthsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClearCashFlowMonthsOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Clear Cash Flow Months",
+        "tags": [
+          "cash-flow"
+        ]
+      }
+    },
     "/api/cash-flow/accounts/{account_id}/monthly": {
       "get": {
         "operationId": "folioman_app_api_cash_flow_monthly_cash_flow",
@@ -4055,6 +4735,244 @@
           }
         },
         "summary": "Monthly Cash Flow",
+        "tags": [
+          "cash-flow"
+        ]
+      }
+    },
+    "/api/cash-flow/accounts/{account_id}/overview": {
+      "get": {
+        "operationId": "folioman_app_api_cash_flow_account_overview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MonthlyOverviewRow"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Account Overview",
+        "tags": [
+          "cash-flow"
+        ]
+      }
+    },
+    "/api/cash-flow/accounts/{account_id}/review-settings": {
+      "get": {
+        "operationId": "folioman_app_api_cash_flow_review_settings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewSettings"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Review Settings",
+        "tags": [
+          "cash-flow"
+        ]
+      },
+      "put": {
+        "operationId": "folioman_app_api_cash_flow_save_review_settings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashFlowRules"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "summary": "Save Review Settings",
+        "tags": [
+          "cash-flow"
+        ]
+      }
+    },
+    "/api/cash-flow/accounts/{account_id}/suggest": {
+      "post": {
+        "operationId": "folioman_app_api_cash_flow_suggest_categories",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestedReview"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Suggest Categories",
+        "tags": [
+          "cash-flow"
+        ]
+      }
+    },
+    "/api/cash-flow/accounts/{account_id}/transactions": {
+      "get": {
+        "operationId": "folioman_app_api_cash_flow_cash_flow_transactions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bar",
+            "required": true,
+            "schema": {
+              "enum": [
+                "income",
+                "spending",
+                "invested",
+                "left",
+                "excluded"
+              ],
+              "title": "Bar",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CashFlowContribution"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Cash Flow Transactions",
+        "tags": [
+          "cash-flow"
+        ]
+      },
+      "patch": {
+        "operationId": "folioman_app_api_cash_flow_edit_cash_flow_transactions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashFlowEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "summary": "Edit Cash Flow Transactions",
         "tags": [
           "cash-flow"
         ]
@@ -4122,6 +5040,90 @@
           }
         },
         "summary": "Import Statement",
+        "tags": [
+          "cash-flow"
+        ]
+      }
+    },
+    "/api/cash-flow/import-notes": {
+      "post": {
+        "operationId": "folioman_app_api_cash_flow_import_notes",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankImportAccount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankImportNotes"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Import Notes",
+        "tags": [
+          "cash-flow"
+        ]
+      }
+    },
+    "/api/cash-flow/model-settings": {
+      "get": {
+        "operationId": "folioman_app_api_cash_flow_cash_flow_model_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashFlowModelOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Cash Flow Model Settings",
+        "tags": [
+          "cash-flow"
+        ]
+      },
+      "put": {
+        "operationId": "folioman_app_api_cash_flow_save_cash_flow_model_settings",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashFlowModelIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashFlowModelOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Save Cash Flow Model Settings",
         "tags": [
           "cash-flow"
         ]

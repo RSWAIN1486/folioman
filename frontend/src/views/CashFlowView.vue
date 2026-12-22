@@ -2,61 +2,39 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import Button from 'primevue/button'
+import Dialog from 'primevue/dialog'
 import Message from 'primevue/message'
+import MultiSelect from 'primevue/multiselect'
 import Select from 'primevue/select'
 import { api, unwrap, type Schemas } from '@/api/client'
+import CashFlowTransactions from '@/components/CashFlowTransactions.vue'
 import { useWriteLock } from '@/composables/useWriteLock'
 import { useUiStore } from '@/stores/ui'
 import { formatDate, formatInrPaise, formatMonthYear } from '@/utils/format'
-
-type Entry = Schemas['BankEntryOut']
-type Category = Entry['category']
-
-const labels: Record<Category, string> = {
-  uncategorized: 'Uncategorized',
-  salary: 'Salary',
-  other_income: 'Other income',
-  investment: 'Investment',
-  investment_proceeds: 'Investment proceeds',
-  transfer: 'Transfer between own accounts',
-  card_payment: 'Credit-card payment',
-  cash_withdrawal: 'Cash withdrawal',
-  refund: 'Refund / reversal',
-  groceries: 'Groceries',
-  dining: 'Dining',
-  housing: 'Housing',
-  utilities: 'Utilities',
-  transport: 'Transport',
-  shopping: 'Shopping',
-  health: 'Health',
-  entertainment: 'Entertainment',
-  bank_fees: 'Bank fees',
-  other_expense: 'Other expense',
-}
-const creditOnly: Category[] = ['salary', 'other_income', 'refund', 'investment_proceeds']
-const both: Category[] = ['uncategorized', 'transfer']
-const options = Object.entries(labels).map(([value, label]) => ({
-  value: value as Category,
-  label,
-}))
-const creditOptions = options.filter(
-  ({ value }) => both.includes(value) || creditOnly.includes(value),
-)
-const debitOptions = options.filter(({ value }) => !creditOnly.includes(value))
 
 const route = useRoute()
 const ui = useUiStore()
 const { readOnly } = useWriteLock()
 const accounts = ref<Schemas['BankAccountOut'][]>([])
 const accountId = ref<number | null>(null)
+const months = ref<Schemas['MonthlyOverviewRow'][]>([])
 const month = ref<string | null>(null)
-const data = ref<Schemas['MonthlyCashFlow'] | null>(null)
-const accountLoading = ref(true)
-const loading = ref(false)
-const saving = ref(false)
+const loading = ref(true)
 const error = ref('')
-const onlyUncategorized = ref(false)
-let requestVersion = 0
+const clearOpen = ref(false)
+const clearMonths = ref<string[]>([])
+const clearing = ref(false)
+const clearError = ref('')
+type Bar = 'income' | 'spending' | 'invested' | 'left' | 'excluded'
+const drilldown = ref<{ accountId: number; month: string; bar: Bar }>()
+function openTransactions(bar: Bar) {
+  if (accountId.value !== null && month.value)
+    drilldown.value = { accountId: accountId.value, month: month.value, bar }
+}
+function refreshTotals() {
+  if (drilldown.value) void loadOverview(drilldown.value.accountId, drilldown.value.month)
+}
+let request = 0
 
 const accountOptions = computed(() =>
   accounts.value.map((account) => ({
@@ -64,51 +42,101 @@ const accountOptions = computed(() =>
     value: account.id,
   })),
 )
-const monthOptions = computed(
-  () =>
-    data.value?.months.map((value) => ({
-      label: formatMonthYear(value),
-      value,
-    })) ?? [],
+const monthOptions = computed(() =>
+  months.value.map(({ month }) => ({ label: formatMonthYear(month), value: month })),
 )
-const entries = computed(() =>
-  (data.value?.entries ?? []).filter(
-    (entry) => !onlyUncategorized.value || entry.category === 'uncategorized',
-  ),
+const postedMonthOptions = computed(() =>
+  months.value
+    .filter(({ first_posted }) => first_posted !== null)
+    .map(({ month }) => ({ label: formatMonthYear(month), value: month })),
 )
-const breakdown = computed(() =>
-  Object.entries(data.value?.spending_by_category ?? {}).sort(
-    ([, a], [, b]) => Number(b) - Number(a),
-  ),
+const selectedAccount = computed(() =>
+  accountOptions.value.find(({ value }) => value === accountId.value),
 )
+const current = computed(() => months.value.find((row) => row.month === month.value))
+const bars = computed(() => {
+  const row = current.value
+  if (!row) return []
+  const items: { key: Bar; label: string; value: number }[] = [
+    { key: 'income', label: 'Income', value: Number(row.income) },
+    { key: 'spending', label: 'Spending', value: Number(row.spending) },
+    { key: 'invested', label: 'Invested', value: Number(row.invested) },
+    { key: 'left', label: 'Left over', value: Number(row.left_over) },
+  ]
+  const min = Math.min(0, ...items.map(({ value }) => value))
+  const max = Math.max(0, ...items.map(({ value }) => value))
+  const span = max - min || 1
+  const percent = new Intl.NumberFormat('en-IN', { style: 'percent', maximumFractionDigits: 1 })
+  return items.map((item) => ({
+    ...item,
+    valueText: formatInrPaise(item.value),
+    percent: Number(row.income) > 0 ? percent.format(item.value / Number(row.income)) : '—',
+    zero: (-min / span) * 100,
+    start: ((Math.min(0, item.value) - min) / span) * 100,
+    width: (Math.abs(item.value) / span) * 100,
+  }))
+})
 
-async function fetchMonth(reset = false) {
-  const id = accountId.value
-  if (id === null) return
-  const version = ++requestVersion
-  if (reset) {
-    month.value = null
-    data.value = null
-  }
+async function loadOverview(id: number, preferredMonth: string | null = null) {
+  const version = ++request
+  months.value = []
+  month.value = null
   loading.value = true
   error.value = ''
   try {
-    const result = unwrap(
-      await api.GET('/api/cash-flow/accounts/{account_id}/monthly', {
-        params: { path: { account_id: id }, query: { month: month.value ?? undefined } },
+    const rows = unwrap(
+      await api.GET('/api/cash-flow/accounts/{account_id}/overview', {
+        params: { path: { account_id: id } },
       }),
       'Could not load cash flow',
     )
-    if (version !== requestVersion) return
-    data.value = result
-    month.value = result.month
+    if (version !== request) return
+    months.value = rows
+    month.value = rows.find((row) => row.month === preferredMonth)?.month ?? rows[0]?.month ?? null
   } catch (err) {
-    if (version !== requestVersion) return
-    error.value = err instanceof Error ? err.message : 'Could not load cash flow.'
+    if (version === request)
+      error.value = err instanceof Error ? err.message : 'Could not load cash flow.'
   } finally {
-    if (version === requestVersion) loading.value = false
+    if (version === request) loading.value = false
   }
 }
+
+function openClearMonths() {
+  clearError.value = ''
+  clearMonths.value = current.value?.first_posted ? [current.value.month] : []
+  clearOpen.value = true
+}
+
+async function removeMonths() {
+  const id = accountId.value
+  if (id === null || !clearMonths.value.length || clearing.value || readOnly.value) return
+  clearing.value = true
+  clearError.value = ''
+  try {
+    const result = unwrap(
+      await api.POST('/api/cash-flow/accounts/{account_id}/clear-months', {
+        params: { path: { account_id: id } },
+        body: { months: clearMonths.value },
+      }),
+      'Could not remove selected months',
+    )
+    clearOpen.value = false
+    ui.notify({
+      severity: 'success',
+      summary: 'Cash Flow months removed',
+      detail: `${result.removed} bank transactions removed. Import notes were kept.`,
+    })
+    if (accountId.value === id) await loadOverview(id, month.value)
+  } catch (err) {
+    clearError.value = err instanceof Error ? err.message : 'Could not remove selected months.'
+  } finally {
+    clearing.value = false
+  }
+}
+
+watch(accountId, (id) => {
+  if (id !== null) void loadOverview(id)
+})
 
 onMounted(async () => {
   try {
@@ -116,47 +144,24 @@ onMounted(async () => {
       await api.GET('/api/cash-flow/accounts'),
       'Could not load bank accounts',
     )
-    const requested = Number(route.query.account)
     accountId.value =
       (
-        accounts.value.find(({ id }) => id === requested) ??
+        accounts.value.find(({ id }) => id === Number(route.query.account)) ??
         accounts.value.find(({ investor_id }) => investor_id === ui.selectedInvestorId) ??
         accounts.value[0]
       )?.id ?? null
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Could not load bank accounts.'
   } finally {
-    accountLoading.value = false
+    if (accountId.value === null) loading.value = false
   }
 })
-watch(accountId, () => void fetchMonth(true))
-
-async function categorize(entry: Entry, category: Category) {
-  if (saving.value || readOnly.value || !category || entry.category === category) return
-  saving.value = true
-  error.value = ''
-  try {
-    const result = await api.PATCH('/api/cash-flow/entries/{entry_id}', {
-      params: { path: { entry_id: entry.id } },
-      body: { category },
-    })
-    if (!result.response.ok) throw new Error('Could not save that category.')
-    await fetchMonth()
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Could not save that category.'
-  } finally {
-    saving.value = false
-  }
-}
 </script>
 
 <template>
   <section class="cash-flow">
     <header>
-      <div>
-        <h1>Cash Flow</h1>
-        <p class="muted">Monthly income and spending from imported bank statements.</p>
-      </div>
+      <h1>Cash Flow</h1>
       <Button
         v-if="!readOnly"
         as="router-link"
@@ -165,229 +170,257 @@ async function categorize(entry: Entry, category: Category) {
         icon="pi pi-upload"
       />
     </header>
-    <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
-    <p v-if="accountLoading" role="status">Loading bank accounts...</p>
-    <p v-else-if="!accounts.length && !error" class="panel muted">
-      Import an ICICI statement to get started.
-    </p>
-    <template v-if="accounts.length">
-      <div class="filters">
-        <Select
-          v-model="accountId"
-          :options="accountOptions"
+    <div v-if="accounts.length" class="filters">
+      <Select
+        v-model="accountId"
+        :options="accountOptions"
+        option-label="label"
+        option-value="value"
+        aria-label="Bank account"
+      />
+      <Select
+        v-if="monthOptions.length"
+        v-model="month"
+        :options="monthOptions"
+        option-label="label"
+        option-value="value"
+        aria-label="Statement month"
+      />
+      <Button
+        v-if="!readOnly && postedMonthOptions.length"
+        label="Remove months"
+        icon="pi pi-trash"
+        severity="secondary"
+        text
+        @click="openClearMonths"
+      />
+    </div>
+    <Dialog
+      v-model:visible="clearOpen"
+      modal
+      header="Remove Cash Flow months"
+      :closable="!clearing"
+      :close-on-escape="!clearing"
+      :style="{ width: 'min(30rem, 92vw)' }"
+    >
+      <div class="clear-dialog">
+        <p>{{ selectedAccount?.label }}</p>
+        <MultiSelect
+          v-model="clearMonths"
+          :options="postedMonthOptions"
           option-label="label"
           option-value="value"
-          aria-label="Bank account"
-          :disabled="saving"
+          placeholder="Select months"
+          aria-label="Months to remove"
+          :disabled="clearing"
+          :max-selected-labels="3"
+          fluid
         />
-        <Select
-          v-model="month"
-          :options="monthOptions"
-          option-label="label"
-          option-value="value"
-          aria-label="Statement month"
-          :disabled="loading || saving"
-          @update:model-value="fetchMonth()"
-        />
-      </div>
-      <p v-if="loading" class="muted" role="status">Loading transactions...</p>
-      <template v-else-if="data && !error">
-        <p v-if="data.entries.length" class="muted">
-          Transaction dates on file: {{ formatDate(data.entries.at(-1)?.date) }} to
-          {{ formatDate(data.entries[0]?.date) }}. An import may not cover a full month.
-        </p>
-        <dl class="metrics">
-          <div>
-            <dt>Income</dt>
-            <dd>{{ formatInrPaise(data.income) }}</dd>
-          </div>
-          <div>
-            <dt>Categorized spending</dt>
-            <dd>{{ formatInrPaise(data.spending) }}</dd>
-          </div>
-          <div>
-            <dt>Invested</dt>
-            <dd>{{ formatInrPaise(data.invested) }}</dd>
-          </div>
-          <div>
-            <dt>Net bank movement</dt>
-            <dd>{{ formatInrPaise(data.cash_change) }}</dd>
-          </div>
-        </dl>
         <p class="muted">
-          Spending excludes transfers, card bill payments, cash withdrawals and investments. Refunds
-          appear separately in transactions. What you spent on a card or in cash is not visible
-          here.
+          This permanently deletes bank transactions posted in those months, even if a salary counts
+          toward a different month. Your import notes are kept. You can restore the transactions by
+          re-importing a statement.
         </p>
-        <div v-if="breakdown.length" class="panel">
-          <h2>Spending by category</h2>
-          <dl class="breakdown">
-            <div v-for="[category, amount] in breakdown" :key="category">
-              <dt>{{ labels[category as Category] }}</dt>
-              <dd>{{ formatInrPaise(amount) }}</dd>
-            </div>
-          </dl>
-        </div>
-        <div class="panel">
-          <h2>Transactions</h2>
-          <p class="muted">
-            {{ data.uncategorized_count }} uncategorized:
-            {{ formatInrPaise(data.uncategorized_in) }} in,
-            {{ formatInrPaise(data.uncategorized_out) }} out.
-          </p>
-          <label class="review-filter"
-            ><input v-model="onlyUncategorized" type="checkbox" /> Show uncategorized only</label
-          >
-          <p v-if="!entries.length" class="muted">No matching transactions this month.</p>
-          <ul v-else class="entries">
-            <li v-for="entry in entries" :key="entry.id">
-              <div class="entry-details">
-                <time :datetime="entry.date">{{ formatDate(entry.date) }}</time
-                ><span>{{ entry.description || 'No bank description' }}</span>
-              </div>
-              <strong :class="{ credit: Number(entry.amount) > 0 }">{{
-                formatInrPaise(entry.amount)
-              }}</strong>
-              <Select
-                v-if="!readOnly"
-                :model-value="entry.category"
-                :options="Number(entry.amount) > 0 ? creditOptions : debitOptions"
-                option-label="label"
-                option-value="value"
-                :aria-label="`Category for transaction on ${formatDate(entry.date)}`"
-                :disabled="saving"
-                @update:model-value="categorize(entry, $event)"
-              />
-              <span v-else>{{ labels[entry.category] }}</span>
-            </li>
-          </ul>
-        </div>
+        <Message v-if="clearError" severity="error" :closable="false">{{ clearError }}</Message>
+      </div>
+      <template #footer>
+        <Button
+          label="Cancel"
+          severity="secondary"
+          :disabled="clearing"
+          @click="clearOpen = false"
+        />
+        <Button
+          label="Delete selected months"
+          severity="danger"
+          :disabled="!clearMonths.length || readOnly"
+          :loading="clearing"
+          @click="removeMonths"
+        />
       </template>
-    </template>
+    </Dialog>
+    <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
+    <CashFlowTransactions
+      v-if="drilldown"
+      v-bind="drilldown"
+      :read-only="readOnly"
+      @close="drilldown = undefined"
+      @changed="refreshTotals"
+    />
+    <p v-else-if="loading" class="muted" role="status">Loading cash flow...</p>
+    <figure v-else-if="current" class="chart">
+      <figcaption>
+        <h2>{{ formatMonthYear(current.month) }}</h2>
+        <p v-if="current.first_posted" class="muted">
+          Transactions on file: {{ formatDate(current.first_posted) }} to
+          {{ formatDate(current.last_posted) }}
+        </p>
+      </figcaption>
+      <button
+        v-for="bar in bars"
+        :key="bar.key"
+        type="button"
+        class="bar-row"
+        :class="bar.key"
+        :aria-label="`View ${bar.label} transactions: ${bar.valueText}`"
+        @click="openTransactions(bar.key)"
+      >
+        <span class="bar-caption">
+          <span>{{ bar.label }}</span>
+          <span class="bar-number"
+            ><strong>{{ bar.valueText }}</strong
+            ><span class="muted">{{ bar.percent }}</span></span
+          >
+        </span>
+        <span class="track" aria-hidden="true">
+          <span class="zero" :style="{ left: bar.zero + '%' }" />
+          <span
+            class="fill"
+            :class="{ negative: bar.value < 0 }"
+            :style="{ left: bar.start + '%', width: bar.width + '%' }"
+          />
+        </span>
+      </button>
+      <p class="muted">
+        Percentages are shares of income, when there is income. Left over = income − spending −
+        invested.
+      </p>
+      <p v-if="current.salary_adjusted" class="muted">
+        Includes salary assigned to its earned month. Left over is not the bank balance.
+      </p>
+      <Button
+        v-if="current.first_posted"
+        text
+        severity="secondary"
+        class="excluded-button"
+        label="Excluded transactions"
+        @click="openTransactions('excluded')"
+      />
+    </figure>
+    <p v-else class="muted">Import an ICICI statement to see your monthly cash flow.</p>
   </section>
 </template>
 
 <style scoped>
 .cash-flow {
-  max-width: 72rem;
+  max-width: 64rem;
   margin: auto;
   padding: var(--fm-space-4);
   display: grid;
   gap: var(--fm-space-4);
 }
 header,
-.filters {
+.filters,
+.bar-caption,
+.bar-number {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  align-items: baseline;
   gap: var(--fm-space-3);
 }
+.bar-row {
+  width: 100%;
+  border: 0;
+  border-radius: var(--fm-radius-sm);
+  padding: 0.25rem 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.bar-row:hover .bar-caption > span:first-child {
+  text-decoration: underline;
+}
+.excluded-button {
+  justify-self: start;
+}
+header,
+.bar-caption {
+  justify-content: space-between;
+}
+header,
 .filters {
-  justify-content: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
+}
+header :deep(a) {
+  text-decoration: none;
 }
 .filters > * {
   max-width: 100%;
+  min-height: 44px;
 }
 h1,
 h2,
 p,
-dl {
+figure {
   margin: 0;
 }
 h1 {
   font-size: 1.5rem;
-  margin-bottom: var(--fm-space-1);
 }
 h2 {
-  font-size: 1rem;
-  margin-bottom: var(--fm-space-2);
+  font-size: 1.15rem;
+  margin-bottom: var(--fm-space-1);
 }
-.muted,
-dt,
-time {
+.muted {
   color: var(--fm-text-muted);
+  font-size: 0.875rem;
 }
-.metrics {
+.clear-dialog {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--fm-space-3);
 }
-.metrics div,
-.panel {
-  background: var(--fm-surface);
+.chart {
+  display: grid;
+  gap: var(--fm-space-5);
+  padding: var(--fm-space-5);
   border: 1px solid var(--fm-border-subtle);
   border-radius: var(--fm-radius-lg);
-  padding: var(--fm-space-4);
+  background: var(--fm-surface);
   min-width: 0;
 }
-.metrics dt {
-  font-size: 0.85rem;
-}
-dd {
-  margin: 0;
-  font-weight: 600;
+.bar-number {
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  text-align: right;
 }
-.metrics dd {
-  margin-top: var(--fm-space-1);
-  font-size: 1.15rem;
+.track {
+  display: block;
+  margin-top: var(--fm-space-2);
+  height: 1.1rem;
+  position: relative;
+  border-radius: var(--fm-radius-sm);
+  background: var(--fm-surface-raised);
 }
-.breakdown div {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--fm-space-3);
-  padding-block: var(--fm-space-2);
-  border-bottom: 1px solid var(--fm-border-subtle);
+.zero {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: var(--fm-text-muted);
 }
-.review-filter {
-  display: flex;
-  align-items: center;
-  gap: var(--fm-space-2);
-  min-height: 44px;
+.fill {
+  position: absolute;
+  inset-block: 0;
+  border-radius: inherit;
+  background: var(--fm-verified);
 }
-.entries {
-  padding: 0;
-  margin: 0;
-  list-style: none;
+.spending .fill {
+  background: var(--fm-asset-gold);
 }
-.entries li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(9rem, 13rem);
-  align-items: center;
-  gap: var(--fm-space-3);
-  padding: var(--fm-space-3) 0;
-  border-top: 1px solid var(--fm-border-subtle);
+.invested .fill {
+  background: var(--fm-asset-intl);
 }
-.entry-details {
-  display: grid;
-  gap: var(--fm-space-1);
-  overflow-wrap: anywhere;
+.left .fill {
+  background: var(--fm-gain);
 }
-time {
-  font-size: 0.8rem;
+.left .negative {
+  background: var(--fm-loss);
 }
-.credit {
-  color: var(--fm-gain);
-}
-.p-select {
-  min-height: 44px;
-}
-@media (max-width: 640px) {
-  .metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .entries li {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .entries li > :last-child {
-    grid-column: 1 / -1;
-    justify-self: start;
-    max-width: 100%;
-  }
-  .filters > * {
-    width: 100%;
+@media (max-width: 480px) {
+  .chart {
+    padding: var(--fm-space-4);
+    gap: var(--fm-space-4);
   }
 }
 </style>

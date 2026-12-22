@@ -39,6 +39,11 @@ services:
         condition: service_healthy
     environment:
       <<: *folioman-env
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      FOLIOMAN_CASH_FLOW_AI_PROVIDER: ${FOLIOMAN_CASH_FLOW_AI_PROVIDER:-}
+      FOLIOMAN_CASH_FLOW_GEMINI_MODEL: ${FOLIOMAN_CASH_FLOW_GEMINI_MODEL:-gemini-4-hydrogen}
+      FOLIOMAN_CASH_FLOW_AI_MODEL: ${FOLIOMAN_CASH_FLOW_AI_MODEL:-~z-ai/glm-latest:free}
     ports:
       - "${FOLIOMAN_PORT:-8000}:8000"
     healthcheck:

@@ -37,6 +37,32 @@ describe('ICICI transaction history', () => {
     expect(parseIciciRows([...headers, debit, salary]).entries[0].description).toBe('SALARY')
   })
 
+  it('repairs a swapped same-day debit and credit without changing dates or amounts', () => {
+    const credit = ['2', '02/11/2026', '02/11/2026', '', 'CREDIT', '0', '125.01', '30000.00']
+    const last = ['4', '02/11/2026', '02/11/2026', '', 'FINAL', '20', '0', '29980.00']
+    const rows = [salary, credit, debit, last]
+    for (const order of [rows, [...rows].reverse()]) {
+      const result = parseIciciRows([...headers, ...order])
+      expect(result.entries.map((entry) => [entry.description, entry.amount])).toEqual([
+        ['SALARY', '25000.00'],
+        ['UPI', '-125.01'],
+        ['CREDIT', '125.01'],
+        ['FINAL', '-20.00'],
+      ])
+      expect(result.opening).toBe('5000.00')
+      expect(result.closing).toBe('29980.00')
+    }
+  })
+
+  it('rejects a same-day repair when two complete balance sequences are possible', () => {
+    const credit = ['3', '02/11/2026', '02/11/2026', '', 'CREDIT', '0', '20', '30020.00']
+    const offset = ['4', '02/11/2026', '02/11/2026', '', 'OFFSET', '20', '0', '30000.00']
+    const refund = ['5', '02/11/2026', '02/11/2026', '', 'REFUND', '0', '125.01', '30000.00']
+    expect(() => parseIciciRows([...headers, salary, offset, debit, credit, refund])).toThrow(
+      'Running balances do not reconcile',
+    )
+  })
+
   it('rejects broken running balances and invalid transaction rows', () => {
     expect(() => parseIciciRows([...headers, salary, [...debit.slice(0, -1), '29875.00']])).toThrow(
       'Running balances do not reconcile',

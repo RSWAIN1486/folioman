@@ -228,18 +228,59 @@ not to the database backing it.
 In the browser or phone PWA, go to **Import > Bank statement** or **Cash Flow >
 Import statement**. Choose the investor who owns the account, select the ICICI
 transaction-history export (`.xlsx`), and review the transaction dates and balance
-check before confirming. You can import several months at once and safely re-import
-overlapping dates. Only confirmed rows are saved; keep your original export separately.
+check before confirming. Monthly, quarterly, yearly, and custom-range exports work
+the same way (up to 3,000 rows per file). Overlapping dates are safe to re-import.
+Only confirmed rows are saved; keep your original export separately.
 
-Use **Cash Flow** to select an account and month, review uncategorized transactions,
-and correct categories. Spending is **categorized spending**, not every debit: cash
-withdrawals, card bill payments, transfers and investments are tracked separately.
-This version does not infer credit-card purchases or match refunds to purchases.
+Use **Cash Flow** to select an account and month. The chart counts all credits as
+income, investment debits as invested, and other debits as spending. Left over is
+income minus spending and investments, not the closing balance. Percentages are
+shares of income and are omitted when income is zero.
 
 Bank records are scoped to the owning login. The workbook is parsed in the browser,
 the full account number is not stored, and transaction descriptions are encrypted
 using the existing Folioman key. Back up the database and key together. No bank
-credentials or external AI services are used.
+credentials are used.
+
+### Optional Cash Flow AI review
+
+Set `GEMINI_API_KEY` in the backend environment (on the hosted server,
+in `server/.env`), then restart the app. Optional **Import notes** are saved
+encrypted per bank account and prefilled on future imports. Write one note per line,
+such as `Transactions with MUTUAL FUN are investments` or
+`Transactions with EXAMPLE EMPLOYER are salary`. Re-import to apply new notes to
+rows already on file without adding duplicates. An import replaces rows within its
+first and last transaction dates for that account, leaving dates outside intact.
+To start over for particular months, use **Cash Flow → Remove months**.
+Removal uses bank posting dates and keeps saved import notes.
+To correct a total without deleting bank rows, click its bar and select transactions.
+Move them between Income, Spending, and Invested, or exclude them from the chart.
+Restore excluded transactions from their posting month. Re-importing identical rows
+keeps these chart corrections.
+With no notes, only default rules run. A recognized salary posted within three
+calendar days of the first counts toward that month unless the statement names
+a different earned month.
+
+With a Gemini key, the default is `gemini-4-hydrogen` with high thinking. Change
+the model for your login in **Settings → General → Cash Flow AI**, or set the server
+default with `FOLIOMAN_CASH_FLOW_GEMINI_MODEL`. Without a Gemini key, the default provider is
+OpenRouter. Set `FOLIOMAN_CASH_FLOW_AI_PROVIDER=openrouter` to select it explicitly
+and `OPENROUTER_API_KEY` to enable it. For OpenRouter, override its default
+`~z-ai/glm-latest:free` with `FOLIOMAN_CASH_FLOW_AI_MODEL` if desired. A provider
+error never switches models or providers automatically.
+
+When notes are used, the selected provider receives the notes you entered and
+limited signals for relevant debits and salary credits, not the workbook, raw bank
+descriptions or exact amounts. Avoid putting personal identifiers in notes. Use a billing-enabled
+Gemini project and check [Google's data handling terms](https://ai.google.dev/gemini-api/terms).
+OpenRouter requests require zero-data-retention routing. If AI is unavailable, the
+import still uses matching notes and default rules.
+
+The chart honors explicit earned-month assignments. If two unassigned salary
+payments post together and exactly one adjacent month on file has no salary,
+the chart assigns the earlier payment to the previous month or the later payment
+to the following month, as applicable. Ambiguous gaps are left as posted.
+These adjustments do not change bank dates or balances.
 
 ## Backups
 

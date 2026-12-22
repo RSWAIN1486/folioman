@@ -13,6 +13,71 @@ const normalize = (value: unknown) =>
   cellToString(value).toLowerCase().replace(/[.()]/g, '').replace(/\s+/g, ' ')
 
 type Entry = { date: string; amount: string; balance: string; description: string }
+type LedgerRow = { entry: Entry; delta: number; running: number }
+
+function repairDay(rows: LedgerRow[], opening: number): LedgerRow[] | null {
+  const byOpening = new Map<number, LedgerRow[]>()
+  for (const row of rows) {
+    const balance = row.running - row.delta
+    const choices = byOpening.get(balance) ?? []
+    choices.push(row)
+    byOpening.set(balance, choices)
+  }
+  const path: LedgerRow[] = []
+  const used = new Set<LedgerRow>()
+  const stack = [{ choices: byOpening.get(opening) ?? [], index: 0 }]
+  let solution: LedgerRow[] | null = null
+  // A balance can repeat after a reversal. Accept only one complete path, with a search limit.
+  for (let steps = 0; stack.length && steps < 30_000; steps++) {
+    const frame = stack[stack.length - 1]
+    if (path.length === rows.length) {
+      if (solution) return null
+      solution = [...path]
+    }
+    if (path.length === rows.length || frame.index >= frame.choices.length) {
+      stack.pop()
+      const last = path.pop()
+      if (last) used.delete(last)
+      continue
+    }
+    const row = frame.choices[frame.index++]
+    if (used.has(row)) continue
+    path.push(row)
+    used.add(row)
+    stack.push({ choices: byOpening.get(row.running) ?? [], index: 0 })
+  }
+  return stack.length ? null : solution
+}
+
+function reconcileLedger(ledger: LedgerRow[]): LedgerRow[] | null {
+  const ordered: LedgerRow[] = []
+  let previous: LedgerRow | undefined
+  for (let start = 0; start < ledger.length; ) {
+    const day = ledger[start].entry.date
+    if (previous && previous.entry.date > day) return null
+    let end = start + 1
+    while (end < ledger.length && ledger[end].entry.date === day) end++
+    const rows = ledger.slice(start, end)
+    const opening = previous?.running
+    const matches = (row: LedgerRow, balance: number) => row.running - row.delta === balance
+    const inOrder = rows.every((row, i) => {
+      const balance = i ? rows[i - 1].running : opening
+      return balance === undefined || matches(row, balance)
+    })
+    if (inOrder) {
+      ordered.push(...rows)
+    } else {
+      // Only repair a day anchored by the previous day's closing balance.
+      if (opening === undefined) return null
+      const repaired = repairDay(rows, opening)
+      if (!repaired) return null
+      ordered.push(...repaired)
+    }
+    previous = ordered.at(-1)
+    start = end
+  }
+  return ordered
+}
 
 function dateOnly(value: unknown): string {
   const str = cellToString(value)
@@ -51,7 +116,7 @@ export function parseIciciRows(rows: unknown[][]) {
   const [serial, date, description, debit, credit, balance] = HEADERS.map((name) =>
     rows[header].map(normalize).indexOf(name),
   )
-  const ledger: { entry: Entry; delta: number; running: number }[] = []
+  const ledger: LedgerRow[] = []
   for (let i = header + 1; i < rows.length; i++) {
     const row = rows[i]
     if (row.every((cell) => !cellToString(cell))) continue
@@ -95,25 +160,16 @@ export function parseIciciRows(rows: unknown[][]) {
   if (!ledger.length || ledger.length > 3000) throw new Error('Expected 1 to 3,000 transactions.')
   if (ledger.some((row) => row.entry.description.length > 1000))
     throw new Error('A transaction description exceeds 1,000 characters.')
-  const reconciles = () =>
-    ledger
-      .slice(1)
-      .every(
-        (row, i) =>
-          ledger[i].entry.date <= row.entry.date && ledger[i].running + row.delta === row.running,
-      )
-  if (!reconciles()) {
-    ledger.reverse()
-    if (!reconciles())
-      throw new Error('Running balances do not reconcile. Check for missing rows or filters.')
-  }
-  const first = ledger[0]
-  const last = ledger[ledger.length - 1]
+  const ordered = reconcileLedger(ledger) ?? reconcileLedger([...ledger].reverse())
+  if (!ordered)
+    throw new Error('Running balances do not reconcile. Check for missing rows or filters.')
+  const first = ordered[0]
+  const last = ordered[ordered.length - 1]
   return {
     accountNumber,
     opening: ((first.running - first.delta) / 100).toFixed(2),
     closing: last.entry.balance,
-    entries: ledger.map((row) => row.entry),
+    entries: ordered.map((row) => row.entry),
   }
 }
 
