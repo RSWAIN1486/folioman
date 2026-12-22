@@ -7,6 +7,73 @@ from folioman_app.models import BankAccount, BankTransaction
 IMPORT = "/api/cash-flow/import"
 
 
+@pytest.mark.parametrize(
+    ("description", "expected"),
+    [
+        ("UPI/SHIVANGI J/other/RentD203Oc", "Rent"),
+        ("upi/Shivangi/payment", "Rent"),
+        ("UPI/Other Payee/RENT", ""),
+        ("UPI/NotShivangi/RENT", ""),
+        ("UPI/SHIVANGI-J-RENT", "Rent"),
+        ("UPI/SHIVANGI UTILITIES", "Utilities"),
+    ],
+)
+def test_keyword_tag_matches_payee_when_qualifiers_are_missing(description, expected):
+    from folioman_app.api.cash_flow import _match_tag, _tag_words
+
+    rules = [
+        (_tag_words("Shivangi J Rent"), "Rent"),
+        (_tag_words("Shivangi Utilities"), "Utilities"),
+    ]
+    assert _match_tag(description, rules) == expected
+
+
+@pytest.mark.django_db
+def test_keyword_tags_cover_existing_and_future_rows_without_overwriting_manual_tags(
+    client, make_investor
+):
+    statement = payload(make_investor().id)
+    for index in (0, 1, -1):
+        statement["entries"][index]["description"] += " exAmple employer"
+    initial = {**statement, "entries": statement["entries"][:-1]}
+    account_id = client.post(IMPORT, initial, content_type="application/json").json()["account_id"]
+    account = f"/api/cash-flow/accounts/{account_id}"
+    rules_path = "/api/cash-flow/tag-rules"
+    rule = {"bucket": "income", "keyword": "EXAMPLE EMPLOYER", "tag": "Salary/Reimbursement"}
+    assert client.put(rules_path, {"rules": [rule]}, content_type="application/json").json() == {
+        "rules": [rule]
+    }
+
+    def rows(month, bar):
+        return client.get(f"{account}/transactions", {"month": month, "bar": bar}).json()
+
+    oct_income = rows("2026-10-01", "income")
+    assert {row["tag"] for row in oct_income} == {"", rule["tag"]}
+    assert all(not row["tag"] for row in rows("2026-10-01", "spending"))
+    assert client.post(IMPORT, statement, content_type="application/json").status_code == 200
+    nov = rows("2026-11-01", "income")[0]
+    assert nov["tag"] == rule["tag"]
+    overview = client.get(f"{account}/overview").json()
+    assert overview[0]["highlights"]["income"] == [{"tag": rule["tag"], "amount": "20000.00"}]
+    assert (
+        client.patch(
+            f"{account}/transactions",
+            {"ids": [nov["id"]], "action": "tag", "tag": "Manual"},
+            content_type="application/json",
+        ).status_code
+        == 204
+    )
+    rule["tag"] = "Updated"
+    assert (
+        client.put(rules_path, {"rules": [rule]}, content_type="application/json").status_code
+        == 200
+    )
+    assert rows("2026-11-01", "income")[0]["tag"] == "Manual"
+    assert "Updated" in {row["tag"] for row in rows("2026-10-01", "income")}
+    assert client.put(rules_path, {"rules": []}, content_type="application/json").status_code == 200
+    assert all(not row["tag"] for row in rows("2026-10-01", "income"))
+
+
 def payload(investor_id):
     transactions = [
         ("2026-10-01", "20000.00", "22000.00", "SALARY"),
@@ -57,6 +124,10 @@ def test_chart_drilldown_and_bulk_corrections(client, make_investor):
     assert Decimal(october()["invested"]) == 3000 + moved
     assert edit(ids, "exclude").status_code == 204
     assert {row["id"] for row in rows("excluded")} == set(ids)
+    assert october()["excluded_highlights"]["invested"] == [
+        {"tag": "Excluded payment", "amount": str(moved)}
+    ]
+    assert Decimal(october()["invested"]) == 3000
     assert client.post(IMPORT, statement, content_type="application/json").status_code == 200
     assert {row["id"] for row in rows("excluded")} == set(ids)
     assert edit(ids, "include").status_code == 204
@@ -69,6 +140,90 @@ def test_chart_drilldown_and_bulk_corrections(client, make_investor):
     )
     assert total == Decimal(october()["left_over"])
     assert BankTransaction.objects.count() == 7
+
+
+@pytest.mark.django_db
+def test_cash_flow_tags_follow_rows_and_threshold_survives_model_changes(client, make_investor):
+    settings = "/api/cash-flow/highlight-settings"
+    assert client.get(settings).json() == {"threshold": 10000}
+    assert (
+        client.put(settings, {"threshold": 500}, content_type="application/json").status_code == 200
+    )
+    assert (
+        client.put(
+            "/api/cash-flow/model-settings", {"model": None}, content_type="application/json"
+        ).status_code
+        == 200
+    )
+    assert client.get(settings).json() == {"threshold": 500}
+
+    statement = payload(make_investor().id)
+    result = client.post(IMPORT, statement, content_type="application/json").json()
+    account = f"/api/cash-flow/accounts/{result['account_id']}"
+    path = account + "/transactions"
+    params = {"month": "2026-10-01", "bar": "spending"}
+    rows = client.get(path, params).json()
+    ids = [r["id"] for r in rows]
+
+    def edit(action, **extra):
+        return client.patch(
+            path, {"ids": ids, "action": action, **extra}, content_type="application/json"
+        )
+
+    def highlights(bucket):
+        return client.get(account + "/overview").json()[-1]["highlights"].get(bucket, [])
+
+    assert edit("tag", tag=" Car  buy ").status_code == 204
+    assert all(r["tag"] == "Car buy" for r in client.get(path, params).json())
+    assert b"Car buy" not in BankTransaction.objects.get(id=ids[0]).cash_flow_tag_encrypted
+    assert highlights("spending") == [{"tag": "Car buy", "amount": "2500.32"}]
+    november = client.get(path, {"month": "2026-11-01", "bar": "income"}).json()[0]["id"]
+    other_account = BankAccount.objects.create(
+        investor_id=statement["investor_id"], fingerprint="other", last_four="4321"
+    )
+    other_row = BankTransaction.objects.get(id=ids[0])
+    other_row.pk = None
+    other_row.account = other_account
+    other_row.save()
+    for targets, tag, scope in [
+        ([november], "Car buy", "selected"),
+        ([ids[0]], "Only this payment", "selected"),
+        ([ids[0]], "Car buy", "selected"),
+        ([ids[0]], "Car payment", "all"),
+    ]:
+        assert (
+            client.patch(
+                path,
+                {"ids": targets, "action": "tag", "tag": tag, "tag_scope": scope},
+                content_type="application/json",
+            ).status_code
+            == 204
+        )
+        if tag == "Only this payment":
+            assert {r["tag"] for r in client.get(path, params).json()} == {"Car buy", tag}
+            assert (
+                client.get(path, {"month": "2026-11-01", "bar": "income"}).json()[0]["tag"]
+                == "Car buy"
+            )
+    assert all(r["tag"] == "Car payment" for r in client.get(path, params).json())
+    assert (
+        client.get(path, {"month": "2026-11-01", "bar": "income"}).json()[0]["tag"] == "Car payment"
+    )
+    other_path = f"/api/cash-flow/accounts/{other_account.id}/transactions"
+    assert client.get(other_path, params).json()[0]["tag"] == "Car buy"
+    assert client.post(IMPORT, statement, content_type="application/json").status_code == 200
+    assert edit("invested").status_code == 204
+    assert not highlights("spending")
+    assert highlights("invested") == [{"tag": "Car payment", "amount": "2500.32"}]
+    assert edit("exclude").status_code == 204
+    assert not highlights("invested")
+    assert client.get(account + "/overview").json()[-1]["excluded_highlights"]["invested"] == [
+        {"tag": "Car payment", "amount": "2700.35"}
+    ]
+    assert edit("include").status_code == 204
+    assert not client.get(account + "/overview").json()[-1]["excluded_highlights"]
+    assert edit("tag", tag="").status_code == 204
+    assert not highlights("invested")
 
 
 @pytest.mark.django_db

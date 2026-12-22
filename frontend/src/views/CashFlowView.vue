@@ -57,7 +57,7 @@ const current = computed(() => months.value.find((row) => row.month === month.va
 const bars = computed(() => {
   const row = current.value
   if (!row) return []
-  const items: { key: Bar; label: string; value: number }[] = [
+  const items: { key: Exclude<Bar, 'excluded'>; label: string; value: number }[] = [
     { key: 'income', label: 'Income', value: Number(row.income) },
     { key: 'spending', label: 'Spending', value: Number(row.spending) },
     { key: 'invested', label: 'Invested', value: Number(row.invested) },
@@ -69,6 +69,8 @@ const bars = computed(() => {
   const percent = new Intl.NumberFormat('en-IN', { style: 'percent', maximumFractionDigits: 1 })
   return items.map((item) => ({
     ...item,
+    highlights: item.key === 'left' ? [] : (row.highlights?.[item.key] ?? []),
+    exclusions: item.key === 'left' ? [] : (row.excluded_highlights?.[item.key] ?? []),
     valueText: formatInrPaise(item.value),
     percent: Number(row.income) > 0 ? percent.format(item.value / Number(row.income)) : '—',
     zero: (-min / span) * 100,
@@ -280,6 +282,23 @@ onMounted(async () => {
             :style="{ left: bar.start + '%', width: bar.width + '%' }"
           />
         </span>
+        <span v-if="bar.highlights.length || bar.exclusions.length" class="highlights">
+          <span v-for="item in bar.highlights" :key="item.tag" class="highlight">
+            {{ item.tag }} · {{ formatInrPaise(item.amount) }}
+          </span>
+          <span
+            v-for="item in bar.exclusions"
+            :key="`excluded:${item.tag}`"
+            class="highlight excluded"
+          >
+            {{
+              item.tag === 'Excluded payment' || item.tag === 'Excluded credit'
+                ? item.tag
+                : `Excluded: ${item.tag}`
+            }}
+            · {{ formatInrPaise(item.amount) }}
+          </span>
+        </span>
       </button>
       <p class="muted">
         Percentages are shares of income, when there is income. Left over = income − spending −
@@ -330,8 +349,27 @@ header,
 .bar-row:hover .bar-caption > span:first-child {
   text-decoration: underline;
 }
+.highlights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.55rem;
+}
+.highlight {
+  background: var(--fm-surface-raised);
+  border: 1px solid var(--fm-border-subtle);
+  padding: 0.2rem 0.55rem;
+  border-radius: 1rem;
+  font-size: 0.8rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 .excluded-button {
   justify-self: start;
+}
+.highlight.excluded {
+  border-style: dashed;
+  color: var(--fm-text-muted);
 }
 header,
 .bar-caption {

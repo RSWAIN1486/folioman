@@ -199,6 +199,24 @@ export interface paths {
         patch: operations["folioman_app_api_cash_flow_update_category"];
         trace?: never;
     };
+    "/api/cash-flow/highlight-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cash Flow Highlight Settings */
+        get: operations["folioman_app_api_cash_flow_cash_flow_highlight_settings"];
+        /** Save Cash Flow Highlight Settings */
+        put: operations["folioman_app_api_cash_flow_save_cash_flow_highlight_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cash-flow/import": {
         parameters: {
             query?: never;
@@ -244,6 +262,24 @@ export interface paths {
         get: operations["folioman_app_api_cash_flow_cash_flow_model_settings"];
         /** Save Cash Flow Model Settings */
         put: operations["folioman_app_api_cash_flow_save_cash_flow_model_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-flow/tag-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Cash Flow Tag Rules */
+        get: operations["folioman_app_api_cash_flow_get_cash_flow_tag_rules"];
+        /** Save Cash Flow Tag Rules */
+        put: operations["folioman_app_api_cash_flow_save_cash_flow_tag_rules"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1503,6 +1539,10 @@ export interface components {
             description: string;
             /** Id */
             id: number;
+            /** Manual Tag */
+            manual_tag: boolean;
+            /** Tag */
+            tag: string;
         };
         /** CashFlowEdit */
         CashFlowEdit: {
@@ -1510,9 +1550,29 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "income" | "spending" | "invested" | "exclude" | "include" | "reset";
+            action: "income" | "spending" | "invested" | "exclude" | "include" | "reset" | "tag";
             /** Ids */
             ids: number[];
+            /** Tag */
+            tag?: string | null;
+            /**
+             * Tag Scope
+             * @default selected
+             * @enum {string}
+             */
+            tag_scope: "selected" | "all";
+        };
+        /** CashFlowHighlight */
+        CashFlowHighlight: {
+            /** Amount */
+            amount: string;
+            /** Tag */
+            tag: string;
+        };
+        /** CashFlowHighlightSettings */
+        CashFlowHighlightSettings: {
+            /** Threshold */
+            threshold: number;
         };
         /** CashFlowModelIn */
         CashFlowModelIn: {
@@ -1538,6 +1598,23 @@ export interface components {
         CashFlowRules: {
             /** Rules */
             rules?: components["schemas"]["Rule"][];
+        };
+        /** CashFlowTagRule */
+        CashFlowTagRule: {
+            /**
+             * Bucket
+             * @enum {string}
+             */
+            bucket: "income" | "spending" | "invested";
+            /** Keyword */
+            keyword: string;
+            /** Tag */
+            tag: string;
+        };
+        /** CashFlowTagRules */
+        CashFlowTagRules: {
+            /** Rules */
+            rules: components["schemas"]["CashFlowTagRule"][];
         };
         /** ClearCashFlowMonthsIn */
         ClearCashFlowMonthsIn: {
@@ -2251,8 +2328,16 @@ export interface components {
         };
         /** MonthlyOverviewRow */
         MonthlyOverviewRow: {
+            /** Excluded Highlights */
+            excluded_highlights: {
+                [key: string]: components["schemas"]["CashFlowHighlight"][];
+            };
             /** First Posted */
             first_posted: string | null;
+            /** Highlights */
+            highlights: {
+                [key: string]: components["schemas"]["CashFlowHighlight"][];
+            };
             /** Income */
             income: string;
             /** Invested */
@@ -3258,6 +3343,50 @@ export interface operations {
             };
         };
     };
+    folioman_app_api_cash_flow_cash_flow_highlight_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashFlowHighlightSettings"];
+                };
+            };
+        };
+    };
+    folioman_app_api_cash_flow_save_cash_flow_highlight_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashFlowHighlightSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashFlowHighlightSettings"];
+                };
+            };
+        };
+    };
     folioman_app_api_cash_flow_import_statement: {
         parameters: {
             query?: never;
@@ -3346,6 +3475,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CashFlowModelOut"];
+                };
+            };
+        };
+    };
+    folioman_app_api_cash_flow_get_cash_flow_tag_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashFlowTagRules"];
+                };
+            };
+        };
+    };
+    folioman_app_api_cash_flow_save_cash_flow_tag_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashFlowTagRules"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashFlowTagRules"];
                 };
             };
         };

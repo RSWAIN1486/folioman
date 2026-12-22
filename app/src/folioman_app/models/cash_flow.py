@@ -7,6 +7,8 @@ from folioman_app.models.base import TimeStampedModel
 class CashFlowPreference(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     gemini_model = models.CharField(max_length=64)
+    highlight_threshold = models.PositiveIntegerField(default=10_000)
+    tag_rules_encrypted = models.BinaryField(null=True)
 
 
 class BankAccount(TimeStampedModel):
@@ -35,6 +37,7 @@ class BankTransaction(TimeStampedModel):
     import_investment = models.BooleanField(null=True)
     cash_flow_bucket = models.CharField(max_length=8, blank=True, default="")
     cash_flow_excluded = models.BooleanField(default=False)
+    cash_flow_tag_encrypted = models.BinaryField(null=True)
     salary_month = models.DateField(null=True)
     fingerprint = models.CharField(max_length=64)
 

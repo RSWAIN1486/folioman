@@ -803,6 +803,14 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "manual_tag": {
+            "title": "Manual Tag",
+            "type": "boolean"
+          },
+          "tag": {
+            "title": "Tag",
+            "type": "string"
           }
         },
         "required": [
@@ -810,7 +818,9 @@
           "date",
           "amount",
           "description",
-          "bucket"
+          "bucket",
+          "tag",
+          "manual_tag"
         ],
         "title": "CashFlowContribution",
         "type": "object"
@@ -824,7 +834,8 @@
               "invested",
               "exclude",
               "include",
-              "reset"
+              "reset",
+              "tag"
             ],
             "title": "Action",
             "type": "string"
@@ -837,6 +848,27 @@
             "minItems": 1,
             "title": "Ids",
             "type": "array"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          },
+          "tag_scope": {
+            "default": "selected",
+            "enum": [
+              "selected",
+              "all"
+            ],
+            "title": "Tag Scope",
+            "type": "string"
           }
         },
         "required": [
@@ -844,6 +876,40 @@
           "action"
         ],
         "title": "CashFlowEdit",
+        "type": "object"
+      },
+      "CashFlowHighlight": {
+        "properties": {
+          "amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "tag": {
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "amount"
+        ],
+        "title": "CashFlowHighlight",
+        "type": "object"
+      },
+      "CashFlowHighlightSettings": {
+        "properties": {
+          "threshold": {
+            "maximum": 100000000,
+            "minimum": 0,
+            "title": "Threshold",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "threshold"
+        ],
+        "title": "CashFlowHighlightSettings",
         "type": "object"
       },
       "CashFlowModelIn": {
@@ -919,6 +985,55 @@
           }
         },
         "title": "CashFlowRules",
+        "type": "object"
+      },
+      "CashFlowTagRule": {
+        "properties": {
+          "bucket": {
+            "enum": [
+              "income",
+              "spending",
+              "invested"
+            ],
+            "title": "Bucket",
+            "type": "string"
+          },
+          "keyword": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Keyword",
+            "type": "string"
+          },
+          "tag": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bucket",
+          "keyword",
+          "tag"
+        ],
+        "title": "CashFlowTagRule",
+        "type": "object"
+      },
+      "CashFlowTagRules": {
+        "properties": {
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/CashFlowTagRule"
+            },
+            "maxItems": 100,
+            "title": "Rules",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rules"
+        ],
+        "title": "CashFlowTagRules",
         "type": "object"
       },
       "ClearCashFlowMonthsIn": {
@@ -2750,6 +2865,23 @@
       },
       "MonthlyOverviewRow": {
         "properties": {
+          "excluded_highlights": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/CashFlowHighlight"
+              },
+              "type": "array"
+            },
+            "propertyNames": {
+              "enum": [
+                "income",
+                "spending",
+                "invested"
+              ]
+            },
+            "title": "Excluded Highlights",
+            "type": "object"
+          },
           "first_posted": {
             "anyOf": [
               {
@@ -2761,6 +2893,23 @@
               }
             ],
             "title": "First Posted"
+          },
+          "highlights": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/CashFlowHighlight"
+              },
+              "type": "array"
+            },
+            "propertyNames": {
+              "enum": [
+                "income",
+                "spending",
+                "invested"
+              ]
+            },
+            "title": "Highlights",
+            "type": "object"
           },
           "income": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
@@ -2812,7 +2961,9 @@
           "spending",
           "invested",
           "left_over",
-          "salary_adjusted"
+          "salary_adjusted",
+          "highlights",
+          "excluded_highlights"
         ],
         "title": "MonthlyOverviewRow",
         "type": "object"
@@ -5013,6 +5164,58 @@
         ]
       }
     },
+    "/api/cash-flow/highlight-settings": {
+      "get": {
+        "operationId": "folioman_app_api_cash_flow_cash_flow_highlight_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashFlowHighlightSettings"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Cash Flow Highlight Settings",
+        "tags": [
+          "cash-flow"
+        ]
+      },
+      "put": {
+        "operationId": "folioman_app_api_cash_flow_save_cash_flow_highlight_settings",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashFlowHighlightSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashFlowHighlightSettings"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Save Cash Flow Highlight Settings",
+        "tags": [
+          "cash-flow"
+        ]
+      }
+    },
     "/api/cash-flow/import": {
       "post": {
         "operationId": "folioman_app_api_cash_flow_import_statement",
@@ -5124,6 +5327,58 @@
           }
         },
         "summary": "Save Cash Flow Model Settings",
+        "tags": [
+          "cash-flow"
+        ]
+      }
+    },
+    "/api/cash-flow/tag-rules": {
+      "get": {
+        "operationId": "folioman_app_api_cash_flow_get_cash_flow_tag_rules",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashFlowTagRules"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Get Cash Flow Tag Rules",
+        "tags": [
+          "cash-flow"
+        ]
+      },
+      "put": {
+        "operationId": "folioman_app_api_cash_flow_save_cash_flow_tag_rules",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashFlowTagRules"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashFlowTagRules"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Save Cash Flow Tag Rules",
         "tags": [
           "cash-flow"
         ]

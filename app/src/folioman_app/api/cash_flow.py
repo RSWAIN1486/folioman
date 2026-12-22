@@ -104,7 +104,7 @@ def _selected_gemini_model(request) -> str | None:
         CashFlowPreference.objects.filter(user=request.auth)
         .values_list("gemini_model", flat=True)
         .first()
-    )
+    ) or None
 
 
 def _model_settings(model):
@@ -125,15 +125,153 @@ def cash_flow_model_settings(request):
 
 @router.put("/model-settings", response=CashFlowModelOut)
 def save_cash_flow_model_settings(request, payload: CashFlowModelIn):
-    if payload.model is None:
-        CashFlowPreference.objects.filter(user=request.auth).delete()
-    elif payload.model in GEMINI_MODELS:
-        CashFlowPreference.objects.update_or_create(
-            user=request.auth, defaults={"gemini_model": payload.model}
-        )
-    else:
+    if payload.model is not None and payload.model not in GEMINI_MODELS:
         raise HttpError(422, "Choose a supported Cash Flow Gemini model.")
+    CashFlowPreference.objects.update_or_create(
+        user=request.auth, defaults={"gemini_model": payload.model or ""}
+    )
     return _model_settings(payload.model)
+
+
+class CashFlowHighlightSettings(Schema):
+    threshold: int = Field(ge=0, le=100_000_000)
+
+
+def _highlight_threshold(request) -> int:
+    threshold = (
+        CashFlowPreference.objects.filter(user=request.auth)
+        .values_list("highlight_threshold", flat=True)
+        .first()
+    )
+    return threshold if threshold is not None else 10_000
+
+
+@router.get("/highlight-settings", response=CashFlowHighlightSettings)
+def cash_flow_highlight_settings(request):
+    return {"threshold": _highlight_threshold(request)}
+
+
+@router.put("/highlight-settings", response=CashFlowHighlightSettings)
+def save_cash_flow_highlight_settings(request, payload: CashFlowHighlightSettings):
+    CashFlowPreference.objects.update_or_create(
+        user=request.auth, defaults={"highlight_threshold": payload.threshold}
+    )
+    return payload
+
+
+CashFlowBucket = Literal["income", "spending", "invested"]
+CashFlowBar = Literal["income", "spending", "invested", "left", "excluded"]
+
+
+class CashFlowTagRule(Schema):
+    bucket: CashFlowBucket
+    keyword: str = Field(min_length=1, max_length=80)
+    tag: str = Field(min_length=1, max_length=60)
+
+
+class CashFlowTagRules(Schema):
+    rules: list[CashFlowTagRule] = Field(max_length=100)
+
+
+def _tag_rules(request):
+    data = (
+        CashFlowPreference.objects.filter(user=request.auth)
+        .values_list("tag_rules_encrypted", flat=True)
+        .first()
+    )
+    return json.loads(get_fernet().decrypt(bytes(data))) if data else []
+
+
+@router.get("/tag-rules", response=CashFlowTagRules)
+def get_cash_flow_tag_rules(request):
+    return {"rules": _tag_rules(request)}
+
+
+@router.put("/tag-rules", response=CashFlowTagRules)
+def save_cash_flow_tag_rules(request, payload: CashFlowTagRules):
+    rules = []
+    seen = set()
+    for rule in payload.rules:
+        keyword = " ".join(rule.keyword.split())
+        tag = " ".join(rule.tag.split())
+        words = tuple(_tag_words(keyword))
+        key = (rule.bucket, words)
+        if not words or not tag or key in seen:
+            raise HttpError(422, "Give each rule a tag and a unique keyword within its category.")
+        seen.add(key)
+        rules.append({"bucket": rule.bucket, "keyword": keyword, "tag": tag})
+    CashFlowPreference.objects.update_or_create(
+        user=request.auth,
+        defaults={"tag_rules_encrypted": get_fernet().encrypt(json.dumps(rules).encode())},
+    )
+    return {"rules": rules}
+
+
+_GENERIC_TAG_WORDS = {
+    "bank",
+    "bill",
+    "card",
+    "credit",
+    "debit",
+    "deposit",
+    "fund",
+    "investment",
+    "mutual",
+    "payment",
+    "refund",
+    "reimbursement",
+    "rent",
+    "salary",
+    "transfer",
+}
+
+
+def _tag_words(text):
+    return re.findall(r"[^\W_]+", text.casefold())
+
+
+def _match_tag(description, rules):
+    words = _tag_words(description)
+    text = " " + " ".join(words) + " "
+    fallback = ""
+    for keyword, tag in rules:
+        if not keyword:
+            continue
+        if " " + " ".join(keyword) + " " in text:
+            return tag
+        first = keyword[0]
+        if (
+            not fallback
+            and len(keyword) > 1
+            and len(first) >= 4
+            and first.isalpha()
+            and first not in _GENERIC_TAG_WORDS
+            and first in words
+        ):
+            fallback = tag
+    return fallback
+
+
+def _tag_matcher(request):
+    rules = defaultdict(list)
+    for rule in _tag_rules(request):
+        rules[rule["bucket"]].append((_tag_words(rule["keyword"]), rule["tag"]))
+    return rules
+
+
+def _effective_tag(row, bucket, rules, decrypt, description=None):
+    if row.cash_flow_tag_encrypted:
+        return decrypt(bytes(row.cash_flow_tag_encrypted)).decode()
+    if not rules.get(bucket):
+        return ""
+    if description is None:
+        description = decrypt(bytes(row.description_encrypted)).decode()
+    return _match_tag(description, rules[bucket])
+
+
+class CashFlowHighlight(Schema):
+    tag: str
+    amount: Decimal
 
 
 class MonthlyOverviewRow(Schema):
@@ -145,10 +283,8 @@ class MonthlyOverviewRow(Schema):
     invested: Decimal
     left_over: Decimal
     salary_adjusted: bool
-
-
-CashFlowBucket = Literal["income", "spending", "invested"]
-CashFlowBar = Literal["income", "spending", "invested", "left", "excluded"]
+    highlights: dict[CashFlowBucket, list[CashFlowHighlight]]
+    excluded_highlights: dict[CashFlowBucket, list[CashFlowHighlight]]
 
 
 class CashFlowContribution(Schema):
@@ -157,11 +293,15 @@ class CashFlowContribution(Schema):
     amount: Decimal
     description: str
     bucket: CashFlowBucket
+    tag: str
+    manual_tag: bool
 
 
 class CashFlowEdit(Schema):
     ids: list[int] = Field(min_length=1, max_length=3000)
-    action: Literal["income", "spending", "invested", "exclude", "include", "reset"]
+    action: Literal["income", "spending", "invested", "exclude", "include", "reset", "tag"]
+    tag: str | None = Field(default=None, max_length=60)
+    tag_scope: Literal["selected", "all"] = "selected"
 
 
 class BankAccountOut(Schema):
@@ -280,7 +420,10 @@ def import_notes(request, payload: BankImportAccount):
     return {"notes": get_fernet().decrypt(bytes(encrypted)).decode() if encrypted else ""}
 
 
-def _cash_flow_rows(account):
+def _cash_flow_rows(account, *, include_tags=False, include_descriptions=False):
+    fields = ["cash_flow_tag_encrypted"] if include_tags else []
+    if include_descriptions:
+        fields.append("description_encrypted")
     rows = list(
         account.entries.order_by("date", "id").only(
             "date",
@@ -290,6 +433,7 @@ def _cash_flow_rows(account):
             "import_investment",
             "cash_flow_bucket",
             "cash_flow_excluded",
+            *fields,
         )
     )
     posting_months = {row.date.replace(day=1) for row in rows}
@@ -332,16 +476,23 @@ def cash_flow_transactions(request, account_id: int, month: date, bar: CashFlowB
         elif earned == month and bar in {bucket, "left"}:
             matches[row.id] = bucket
     decrypt = get_fernet().decrypt
-    return [
-        {
-            "id": row.id,
-            "date": row.date,
-            "amount": row.amount,
-            "description": decrypt(bytes(row.description_encrypted)).decode(),
-            "bucket": matches[row.id],
-        }
-        for row in account.entries.filter(id__in=matches).order_by("-date", "-id")
-    ]
+    rules = _tag_matcher(request)
+    contributions = []
+    for row in account.entries.filter(id__in=matches).order_by("-date", "-id"):
+        description = decrypt(bytes(row.description_encrypted)).decode()
+        bucket = matches[row.id]
+        contributions.append(
+            {
+                "id": row.id,
+                "date": row.date,
+                "amount": row.amount,
+                "description": description,
+                "bucket": bucket,
+                "tag": _effective_tag(row, bucket, rules, decrypt, description),
+                "manual_tag": bool(row.cash_flow_tag_encrypted),
+            }
+        )
+    return contributions
 
 
 @router.patch("/accounts/{account_id}/transactions", response={204: None})
@@ -353,7 +504,35 @@ def edit_cash_flow_transactions(request, account_id: int, payload: CashFlowEdit)
         entries = account.entries.filter(id__in=ids)
         if entries.count() != len(ids):
             raise HttpError(404, "One or more transactions were not found in this account.")
-        if payload.action in {"exclude", "include"}:
+        if payload.action == "tag":
+            if payload.tag is None:
+                raise HttpError(422, "Enter a tag, or send an empty tag to clear it.")
+            label = " ".join(payload.tag.split())
+            if label and payload.tag_scope == "all":
+                # Tags are encrypted per row, so equality is checked after decryption.
+                decrypt = get_fernet().decrypt
+                previous_tags = {
+                    decrypt(bytes(tag)).decode()
+                    for tag in entries.exclude(cash_flow_tag_encrypted=None).values_list(
+                        "cash_flow_tag_encrypted", flat=True
+                    )
+                } - {label}
+                if previous_tags:
+                    tagged = account.entries.exclude(cash_flow_tag_encrypted=None).exclude(
+                        id__in=ids
+                    )
+                    ids.update(
+                        entry_id
+                        for entry_id, tag in tagged.values_list(
+                            "id", "cash_flow_tag_encrypted"
+                        ).iterator()
+                        if decrypt(bytes(tag)).decode() in previous_tags
+                    )
+                    entries = account.entries.filter(id__in=ids)
+            entries.update(
+                cash_flow_tag_encrypted=get_fernet().encrypt(label.encode()) if label else None
+            )
+        elif payload.action in {"exclude", "include"}:
             entries.update(cash_flow_excluded=payload.action == "exclude")
         else:
             entries.update(
@@ -363,9 +542,22 @@ def edit_cash_flow_transactions(request, account_id: int, payload: CashFlowEdit)
     return Status(204, None)
 
 
+def _format_highlights(buckets):
+    return {
+        bucket: [
+            {"tag": tag, "amount": amount}
+            for tag, amount in sorted(tags.items(), key=lambda pair: (-pair[1], pair[0]))
+        ]
+        for bucket, tags in buckets.items()
+    }
+
+
 @router.get("/accounts/{account_id}/overview", response=list[MonthlyOverviewRow])
 def account_overview(request, account_id: int):
     account = get_object_or_404(_accounts(request), pk=account_id)
+    threshold = _highlight_threshold(request)
+    decrypt = get_fernet().decrypt
+    rules = _tag_matcher(request)
     by_month = defaultdict(
         lambda: dict(
             first_posted=None,
@@ -374,17 +566,29 @@ def account_overview(request, account_id: int):
             spending=Decimal(0),
             invested=Decimal(0),
             salary_adjusted=False,
+            highlights=defaultdict(lambda: defaultdict(Decimal)),
+            excluded_highlights=defaultdict(lambda: defaultdict(Decimal)),
         )
     )
-    for entry, bucket, earned, posted in _cash_flow_rows(account):
+    for entry, bucket, earned, posted in _cash_flow_rows(
+        account, include_tags=True, include_descriptions=bool(rules)
+    ):
         source = by_month[posted]
         if source["first_posted"] is None:
             source["first_posted"] = entry.date
         source["last_posted"] = entry.date
         if entry.cash_flow_excluded:
+            tag = _effective_tag(entry, bucket, rules, decrypt) or (
+                "Excluded payment" if entry.amount < 0 else "Excluded credit"
+            )
+            source["excluded_highlights"][bucket][tag] += abs(entry.amount)
             continue
         target = by_month[earned]
         target[bucket] += abs(entry.amount)
+        if abs(entry.amount) >= threshold:
+            tag = _effective_tag(entry, bucket, rules, decrypt)
+            if tag:
+                target["highlights"][bucket][tag] += abs(entry.amount)
         if posted != earned:
             source["salary_adjusted"] = target["salary_adjusted"] = True
     return [
@@ -392,6 +596,8 @@ def account_overview(request, account_id: int):
             **row,
             "month": month,
             "left_over": row["income"] - row["spending"] - row["invested"],
+            "highlights": _format_highlights(row["highlights"]),
+            "excluded_highlights": _format_highlights(row["excluded_highlights"]),
         }
         for month, row in sorted(by_month.items(), reverse=True)
     ]

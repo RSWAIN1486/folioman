@@ -257,6 +257,16 @@ To correct a total without deleting bank rows, click its bar and select transact
 Move them between Income, Spending, and Invested, or exclude them from the chart.
 Restore excluded transactions from their posting month. Re-importing identical rows
 keeps these chart corrections.
+Use **Add or edit tag** to label selected transactions. Tagged transactions at or
+above the minimum amount appear below their bar; set the minimum under
+**Settings → General → Cash Flow highlights**. The default is ₹10,000.
+Excluded transactions appear separately under their category in the bank posting
+month, regardless of the threshold. They do not contribute to chart totals.
+Use **Settings → General → Cash Flow tag rules** to label transactions by keyword
+within Income, Spending, or Invested. Matching ignores case and punctuation,
+prefers a full phrase, and can fall back to the first distinctive word.
+Rules apply to existing and future transactions unless a manual tag overrides them. Rules do not change
+any transaction category or amount and are not sent to an AI provider.
 With no notes, only default rules run. A recognized salary posted within three
 calendar days of the first counts toward that month unless the statement names
 a different earned month.

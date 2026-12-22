@@ -3,6 +3,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import SelectButton from 'primevue/selectbutton'
 import Select from 'primevue/select'
+import InputNumber from 'primevue/inputnumber'
+import CashFlowTagRules from '@/components/CashFlowTagRules.vue'
 import Button from 'primevue/button'
 import { api, type Schemas } from '@/api/client'
 import { useUiStore, type ThemePreference } from '@/stores/ui'
@@ -35,6 +37,38 @@ const router = useRouter()
 const cashFlowModel = ref<Schemas['CashFlowModelOut']>()
 const savingCashFlowModel = ref(false)
 const cashFlowModelError = ref('')
+const highlightThreshold = ref<number | null>(null)
+const savedThreshold = ref<number | null>(null)
+const savingThreshold = ref(false)
+const thresholdMessage = ref('')
+
+async function loadHighlightThreshold() {
+  try {
+    const { data } = await api.GET('/api/cash-flow/highlight-settings')
+    if (!data) throw new Error()
+    highlightThreshold.value = savedThreshold.value = data.threshold
+  } catch {
+    thresholdMessage.value = 'Could not load the Cash Flow threshold.'
+  }
+}
+
+async function saveHighlightThreshold() {
+  if (highlightThreshold.value === null || savingThreshold.value) return
+  savingThreshold.value = true
+  thresholdMessage.value = ''
+  try {
+    const { data } = await api.PUT('/api/cash-flow/highlight-settings', {
+      body: { threshold: highlightThreshold.value },
+    })
+    if (!data) throw new Error()
+    highlightThreshold.value = savedThreshold.value = data.threshold
+    thresholdMessage.value = 'Saved.'
+  } catch {
+    thresholdMessage.value = 'Could not save the threshold. Try again.'
+  } finally {
+    savingThreshold.value = false
+  }
+}
 const cashFlowModels = computed(() => {
   const settings = cashFlowModel.value
   return settings
@@ -78,6 +112,7 @@ watch(
   activeTab,
   (tab) => {
     if (tab === 'general' && !cashFlowModel.value) void loadCashFlowModel()
+    if (tab === 'general' && savedThreshold.value === null) void loadHighlightThreshold()
   },
   { immediate: true },
 )
@@ -284,6 +319,43 @@ async function exportTransactions(): Promise<void> {
           option-value="value"
           @update:model-value="saveCashFlowModel"
         />
+      </article>
+
+      <article class="card setting block">
+        <div class="setting-text">
+          <h2>Cash Flow highlights</h2>
+          <p>Show tagged transactions at or above this amount under their monthly bar.</p>
+        </div>
+        <form
+          v-if="savedThreshold !== null"
+          class="actions"
+          @submit.prevent="saveHighlightThreshold"
+        >
+          <InputNumber
+            v-model="highlightThreshold"
+            aria-label="Minimum highlight amount"
+            mode="currency"
+            currency="INR"
+            locale="en-IN"
+            :min="0"
+            :max="100_000_000"
+            :min-fraction-digits="0"
+            :max-fraction-digits="0"
+            :disabled="savingThreshold"
+          />
+          <Button
+            label="Save threshold"
+            type="submit"
+            :loading="savingThreshold"
+            :disabled="highlightThreshold === null || highlightThreshold === savedThreshold"
+          />
+        </form>
+        <p v-if="thresholdMessage" role="status" class="hint">{{ thresholdMessage }}</p>
+      </article>
+
+      <article class="card setting block">
+        <div class="setting-text"><h2>Cash Flow tag rules</h2></div>
+        <CashFlowTagRules />
       </article>
 
       <!-- Privacy -->
