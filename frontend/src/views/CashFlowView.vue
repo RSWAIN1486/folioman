@@ -10,7 +10,7 @@ import { api, unwrap, type Schemas } from '@/api/client'
 import CashFlowTransactions from '@/components/CashFlowTransactions.vue'
 import { useWriteLock } from '@/composables/useWriteLock'
 import { useUiStore } from '@/stores/ui'
-import { formatDate, formatInrPaise, formatMonthYear } from '@/utils/format'
+import { formatDate, formatInr, formatMonthYear } from '@/utils/format'
 import {
   aggregateCashFlow,
   calendarRange,
@@ -117,12 +117,12 @@ const bars = computed(() => {
   const min = Math.min(0, ...items.map(({ value }) => value))
   const max = Math.max(0, ...items.map(({ value }) => value))
   const span = max - min || 1
-  const percent = new Intl.NumberFormat('en-IN', { style: 'percent', maximumFractionDigits: 1 })
+  const percent = new Intl.NumberFormat('en-IN', { style: 'percent', maximumFractionDigits: 0 })
   return items.map((item) => ({
     ...item,
     highlights: item.key === 'left' ? [] : (row.highlights?.[item.key] ?? []),
     exclusions: item.key === 'left' ? [] : (row.excluded_highlights?.[item.key] ?? []),
-    valueText: formatInrPaise(item.value),
+    valueText: formatInr(item.value),
     percent: Number(row.income) > 0 ? percent.format(item.value / Number(row.income)) : '—',
     zero: span === 1 && max === min ? 0 : (-min / span) * 100,
     start: ((Math.min(0, item.value) - min) / span) * 100,
@@ -386,7 +386,7 @@ onMounted(async () => {
             <ul>
               <li v-for="item in bar.highlights" :key="item.tag">
                 <span>{{ item.tag }}</span>
-                <strong>{{ formatInrPaise(item.amount) }}</strong>
+                <strong>{{ formatInr(item.amount) }}</strong>
               </li>
               <li v-for="item in bar.exclusions" :key="`excluded:${item.tag}`" class="excluded">
                 <span>{{
@@ -394,7 +394,7 @@ onMounted(async () => {
                     ? item.tag
                     : `Excluded: ${item.tag}`
                 }}</span>
-                <strong>{{ formatInrPaise(item.amount) }}</strong>
+                <strong>{{ formatInr(item.amount) }}</strong>
               </li>
             </ul>
           </div>
