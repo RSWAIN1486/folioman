@@ -27,6 +27,20 @@ still-held cost basis. A zero or negative net investment has no meaningful
 absolute-return denominator, so the percentage is unavailable while the rupee
 amounts remain visible.
 
+## Mutual fund NAV comparison
+
+Open the **Mutual funds** asset-class detail from the dashboard. The Securities
+table shows each fund's share of the mutual fund allocation and its matching
+donut color. Sort by allocation or distance below the highest NAV on file.
+
+The comparison uses the exact scheme's stored NAV history, not your purchase
+price or portfolio value. Distance below peak is
+`(highest recorded NAV - latest recorded NAV) / highest recorded NAV × 100`.
+Check the latest NAV date and the history start date before comparing funds.
+With fewer than two positive NAV observations, no comparison is shown.
+The highest NAV on file may not be the fund's lifetime high, and a return to
+that price is not guaranteed.
+
 ## Yearly allocation
 
 - **Invested by year** breaks down all-time invested by calendar year: buys and

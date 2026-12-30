@@ -1674,6 +1674,55 @@
         "title": "FolioRef",
         "type": "object"
       },
+      "FundNavPeakOut": {
+        "properties": {
+          "below_peak_pct": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Below Peak Pct",
+            "type": "string"
+          },
+          "first_date": {
+            "format": "date",
+            "title": "First Date",
+            "type": "string"
+          },
+          "latest_date": {
+            "format": "date",
+            "title": "Latest Date",
+            "type": "string"
+          },
+          "latest_nav": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Latest Nav",
+            "type": "string"
+          },
+          "peak_date": {
+            "format": "date",
+            "title": "Peak Date",
+            "type": "string"
+          },
+          "peak_nav": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Peak Nav",
+            "type": "string"
+          },
+          "security_id": {
+            "title": "Security Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "security_id",
+          "latest_nav",
+          "latest_date",
+          "first_date",
+          "peak_nav",
+          "peak_date",
+          "below_peak_pct"
+        ],
+        "title": "FundNavPeakOut",
+        "type": "object"
+      },
       "HealthOut": {
         "properties": {
           "database": {
@@ -6286,6 +6335,43 @@
           }
         },
         "summary": "List Folios",
+        "tags": [
+          "investors"
+        ]
+      }
+    },
+    "/api/investors/{investor_id}/fund-nav-peaks": {
+      "get": {
+        "description": "Compare the latest NAV with the highest recorded NAV of the exact scheme.",
+        "operationId": "folioman_app_api_investors_investor_fund_nav_peaks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "investor_id",
+            "required": true,
+            "schema": {
+              "title": "Investor Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FundNavPeakOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Investor Fund Nav Peaks",
         "tags": [
           "investors"
         ]

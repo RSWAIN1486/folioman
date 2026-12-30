@@ -627,6 +627,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/investors/{investor_id}/fund-nav-peaks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Investor Fund Nav Peaks
+         * @description Compare the latest NAV with the highest recorded NAV of the exact scheme.
+         */
+        get: operations["folioman_app_api_investors_investor_fund_nav_peaks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/investors/{investor_id}/holdings/{security_id}": {
         parameters: {
             query?: never;
@@ -1875,6 +1895,32 @@ export interface components {
             id: number;
             /** Number */
             number: string;
+        };
+        /** FundNavPeakOut */
+        FundNavPeakOut: {
+            /** Below Peak Pct */
+            below_peak_pct: string;
+            /**
+             * First Date
+             * Format: date
+             */
+            first_date: string;
+            /**
+             * Latest Date
+             * Format: date
+             */
+            latest_date: string;
+            /** Latest Nav */
+            latest_nav: string;
+            /**
+             * Peak Date
+             * Format: date
+             */
+            peak_date: string;
+            /** Peak Nav */
+            peak_nav: string;
+            /** Security Id */
+            security_id: number;
         };
         /** HealthOut */
         HealthOut: {
@@ -4080,6 +4126,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FolioOut"][];
+                };
+            };
+        };
+    };
+    folioman_app_api_investors_investor_fund_nav_peaks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                investor_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundNavPeakOut"][];
                 };
             };
         };

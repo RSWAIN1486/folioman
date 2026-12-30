@@ -12,6 +12,7 @@ from typing import Literal
 
 from django.conf import settings
 from django.db import IntegrityError
+from django.db.models import OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404
 from folioman_core.models import SecurityType
 from ninja import Query, Router, Status
@@ -26,6 +27,7 @@ from folioman_app.api.auth import (
 )
 from folioman_app.api.schemas import (
     FolioOut,
+    FundNavPeakOut,
     InvestorDetailOut,
     InvestorIn,
     InvestorOut,
@@ -39,7 +41,7 @@ from folioman_app.api.schemas import (
     ValuationStatusOut,
     ValueSeriesOut,
 )
-from folioman_app.models import Investor, Security
+from folioman_app.models import Investor, NAVHistory, Security
 from folioman_app.security.pan import pan_hash
 from folioman_app.services.valuation import (
     build_investor_summary,
@@ -144,6 +146,41 @@ def investor_summary(
     return build_investor_summary(
         investor, as_of or date.today(), _DASHBOARD_TYPES.get(asset) if asset else None
     )
+
+
+@router.get("/{investor_id}/fund-nav-peaks", response=list[FundNavPeakOut])
+def investor_fund_nav_peaks(request, investor_id: int):
+    """Compare the latest NAV with the highest recorded NAV of the exact scheme."""
+    investor = get_owned_investor(request, investor_id)
+    history = NAVHistory.objects.filter(
+        security_id=OuterRef("pk"), nav__gt=0, date__lte=date.today()
+    )
+    latest = history.order_by("-date")
+    peak = history.order_by("-nav", "-date")
+    securities = (
+        Security.objects.filter(security_type=SecurityType.MF.value)
+        .filter(
+            Q(pk__in=investor.holdings.values("security_id"))
+            | Q(pk__in=investor.transactions.values("security_id"))
+        )
+        .order_by("pk")
+        .annotate(
+            latest_date=Subquery(latest.values("date")[:1]),
+            latest_nav=Subquery(latest.values("nav")[:1]),
+            first_date=Subquery(history.order_by("date").values("date")[:1]),
+            peak_date=Subquery(peak.values("date")[:1]),
+            peak_nav=Subquery(peak.values("nav")[:1]),
+        )
+        .values("pk", "latest_nav", "latest_date", "first_date", "peak_nav", "peak_date")
+    )
+    results = []
+    for row in securities:
+        if row["latest_date"] == row["first_date"]:
+            continue  # One point does not establish a useful peak comparison.
+        row["security_id"] = row.pop("pk")
+        row["below_peak_pct"] = (row["peak_nav"] - row["latest_nav"]) * 100 / row["peak_nav"]
+        results.append(row)
+    return results
 
 
 @router.get("/{investor_id}/value-series", response=ValueSeriesOut)

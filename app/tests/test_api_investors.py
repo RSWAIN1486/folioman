@@ -27,6 +27,46 @@ def test_openapi_lists_investor_and_family_routes(client):
     assert "/api/families/{family_id}/aggregate" in paths
 
 
+def test_fund_nav_peaks(client, investor, make_security, make_transaction):
+    from django.contrib.auth import get_user_model
+    from folioman_app.models import Investor
+
+    fund, at_peak, no_history, unrelated = (make_security() for _ in range(4))
+    stock = make_security(security_type="equity")
+    oldest, high, newest = (dt.date(2025, 1, day) for day in (1, 2, 3))
+    for held in (fund, at_peak, no_history, stock):
+        make_transaction(investor=investor, security=held)
+    NAVHistory.objects.bulk_create(
+        [
+            NAVHistory(security=security, date=day, nav=nav)
+            for security, points in (
+                (fund, [(oldest, "80.123456"), (high, 100), (newest, 90), (dt.date.max, 150)]),
+                (at_peak, [(oldest, 95), (newest, 95)]),
+                (no_history, [(oldest, 70), (newest, 0)]),
+                (unrelated, [(oldest, 80), (newest, 100)]),
+                (stock, [(oldest, 80), (newest, 100)]),
+            )
+            for day, nav in points
+        ]
+    )
+    response = client.get(f"/api/investors/{investor.id}/fund-nav-peaks")
+    assert response.status_code == 200
+    rows = {row["security_id"]: row for row in response.json()}
+    assert set(rows) == {fund.id, at_peak.id}
+    row = rows[fund.id]
+    assert row["first_date"] == oldest.isoformat()
+    assert row["latest_date"] == newest.isoformat()
+    assert row["peak_date"] == high.isoformat()
+    assert Decimal(row["latest_nav"]) == 90
+    assert Decimal(row["peak_nav"]) == 100
+    assert Decimal(row["below_peak_pct"]) == 10
+    assert Decimal(rows[at_peak.id]["below_peak_pct"]) == 0
+    assert rows[at_peak.id]["peak_date"] == newest.isoformat()
+    other_user = get_user_model().objects.create_user(username="nav-peaks-other")
+    other = Investor.objects.create(name="Other investor", owned_by=other_user)
+    assert client.get(f"/api/investors/{other.id}/fund-nav-peaks").status_code == 404
+
+
 def test_dashboard_asset_filter_includes_exited_positions_in_history(
     client, investor, make_security, make_transaction
 ):

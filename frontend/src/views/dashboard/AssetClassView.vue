@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import Button from 'primevue/button'
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
-import Popover from 'primevue/popover'
+import Select from 'primevue/select'
+import { api, unwrap, type Schemas } from '@/api/client'
 import type { AllocationSlice } from '@/components/charts/AllocationDonut.vue'
 import DeltaChip from '@/components/DeltaChip.vue'
 import IntegrityBadge from '@/components/IntegrityBadge.vue'
@@ -12,7 +14,14 @@ import { useAssetClassSeries } from '@/composables/useAssetClassSeries'
 import { useRosterStore } from '@/stores/roster'
 import { useUiStore } from '@/stores/ui'
 import { assetLabel, rampColor } from '@/utils/portfolio'
-import { formatInr, formatInrCompact, formatUnits } from '@/utils/format'
+import {
+  formatDate,
+  formatInr,
+  formatInrCompact,
+  formatNav,
+  formatPercent,
+  formatUnits,
+} from '@/utils/format'
 
 const AllocationDonut = defineAsyncComponent(
   () => import('@/components/charts/AllocationDonut.vue'),
@@ -36,6 +45,52 @@ const classLabel = computed(() => assetLabel(assetType.value))
 const investorName = computed(() => roster.investorName(investorId.value) ?? 'Investor')
 
 const { summary, loading, valueMarkers } = useDashboard(investorId)
+const isMutualFunds = computed(() => assetType.value === 'mf')
+const navPeaks = ref(new Map<number, Schemas['FundNavPeakOut']>())
+const peakState = ref<'loading' | 'ready' | 'error'>('loading')
+const showNavDetails = ref(false)
+const sortField = ref('value')
+const sortOrder = ref<number | undefined>(-1)
+const sortOptions = computed(() => [
+  { label: 'Holding', value: 'name' },
+  { label: 'Quantity', value: 'units' },
+  { label: 'Value', value: 'value' },
+  ...(isMutualFunds.value ? [{ label: 'NAV vs peak', value: 'belowPeak' }] : []),
+  { label: 'Return', value: 'returnPct' },
+])
+
+watch(assetType, () => {
+  if (sortField.value === 'belowPeak') {
+    sortField.value = 'value'
+    sortOrder.value = -1
+  }
+})
+
+watch(
+  [investorId, isMutualFunds],
+  async ([id, isMf], _, onCleanup) => {
+    navPeaks.value = new Map()
+    peakState.value = 'loading'
+    if (!isMf || !id) return
+    const controller = new AbortController()
+    onCleanup(() => controller.abort())
+    try {
+      const peaks = unwrap(
+        await api.GET('/api/investors/{investor_id}/fund-nav-peaks', {
+          params: { path: { investor_id: id } },
+          signal: controller.signal,
+        }),
+        'Could not load NAV comparisons',
+      )
+      if (controller.signal.aborted) return
+      navPeaks.value = new Map(peaks.map((peak) => [peak.security_id, peak]))
+      peakState.value = 'ready'
+    } catch {
+      if (!controller.signal.aborted) peakState.value = 'error'
+    }
+  },
+  { immediate: true },
+)
 
 // Holdings of this asset class only.
 const holdings = computed(() =>
@@ -63,23 +118,27 @@ const totals = computed(() => {
   }
 })
 
-// Within-class composition: one slice per security.
-const slices = computed<AllocationSlice[]>(() =>
-  holdings.value.map((h, i) => ({ name: h.name, value: h.value, color: rampColor(i) })),
+const securities = computed(() =>
+  holdings.value.map((holding, i) => {
+    const peak = navPeaks.value.get(holding.securityId)
+    return {
+      ...holding,
+      sliceColor: rampColor(i),
+      weight: totals.value.value ? (holding.value / totals.value.value) * 100 : 0,
+      peak,
+      belowPeak: peak ? Number(peak.below_peak_pct) : null,
+    }
+  }),
 )
 
-// Breakdown legend (with % of class). Capped to the top few so the card height
-// stays in line with the donut; the long tail goes into a "+N more" popover.
-const LEGEND_CAP = 5
-const legend = computed(() =>
-  slices.value.map((s) => ({
-    ...s,
-    pct: totals.value.value ? (s.value / totals.value.value) * 100 : 0,
-  })),
+const slices = computed<AllocationSlice[]>(() =>
+  securities.value.map(({ name, value, sliceColor }) => ({ name, value, color: sliceColor })),
 )
-const topLegend = computed(() => legend.value.slice(0, LEGEND_CAP))
-const restLegend = computed(() => legend.value.slice(LEGEND_CAP))
-const moreOp = ref<InstanceType<typeof Popover>>()
+function peakLabel(belowPeak: number): string {
+  if (belowPeak === 0) return 'At peak'
+  if (belowPeak < 0.01) return '<0.01%'
+  return formatPercent(belowPeak, false)
+}
 
 const { series } = useAssetClassSeries(investorId, securityIds)
 
@@ -139,9 +198,8 @@ function qty(units: number): string {
       </p>
     </article>
 
-    <!-- Composition: donut + breakdown as two cards in one row. -->
-    <div class="bento">
-      <article class="span-5 card">
+    <div class="composition-layout">
+      <article class="card">
         <h2>Composition</h2>
         <AllocationDonut
           v-if="slices.length"
@@ -152,90 +210,192 @@ function qty(units: number): string {
         <p v-else class="muted">No holdings.</p>
       </article>
 
-      <article class="span-7 card">
-        <h2>Breakdown</h2>
-        <ul v-if="legend.length" class="comp-legend">
-          <li v-for="s in topLegend" :key="s.name">
-            <span class="sw" :style="{ background: s.color }" aria-hidden="true" />
-            <span class="nm">{{ s.name }}</span>
-            <span class="pc">{{ s.pct.toFixed(1) }}%</span>
-            <span class="vl">{{ formatInr(s.value) }}</span>
-          </li>
-        </ul>
-        <button
-          v-if="restLegend.length"
-          type="button"
-          class="more-btn"
-          @click="(e) => moreOp?.toggle(e)"
+      <article class="card">
+        <div class="securities-head">
+          <h2>Securities</h2>
+          <div v-if="holdings.length" class="securities-controls">
+            <Button
+              v-if="isMutualFunds"
+              type="button"
+              :label="showNavDetails ? 'Hide NAV details' : 'Show NAV details'"
+              :icon="showNavDetails ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
+              :aria-expanded="showNavDetails"
+              severity="secondary"
+              text
+              size="small"
+              @click="showNavDetails = !showNavDetails"
+            />
+            <div class="phone-sort">
+              <Select
+                v-model="sortField"
+                :options="sortOptions"
+                option-label="label"
+                option-value="value"
+                aria-label="Sort securities by"
+                size="small"
+              />
+              <Button
+                type="button"
+                :icon="sortOrder === 1 ? 'pi pi-sort-amount-up-alt' : 'pi pi-sort-amount-down'"
+                :aria-label="sortOrder === 1 ? 'Sort descending' : 'Sort ascending'"
+                severity="secondary"
+                outlined
+                size="small"
+                @click="sortOrder = sortOrder === 1 ? -1 : 1"
+              />
+            </div>
+          </div>
+        </div>
+        <p v-if="isMutualFunds && holdings.length" class="table-note">
+          Compare your current fund weights and NAVs. Distance from the highest NAV on file
+          describes past prices, not expected returns.
+          <span v-if="peakState === 'loading'" role="status">Loading NAV history…</span>
+          <span v-else-if="peakState === 'error'" role="status">NAV comparison unavailable.</span>
+        </p>
+        <DataTable
+          v-model:sort-field="sortField"
+          v-model:sort-order="sortOrder"
+          :value="securities"
+          :default-sort-order="-1"
+          :null-sort-order="1"
+          data-key="securityId"
+          size="small"
+          class="securities clickable-rows"
+          @row-click="(e) => openScheme(e.data.securityId)"
         >
-          +{{ restLegend.length }} more
-        </button>
-        <Popover ref="moreOp">
-          <ul class="comp-legend pop">
-            <li v-for="s in restLegend" :key="s.name">
-              <span class="sw" :style="{ background: s.color }" aria-hidden="true" />
-              <span class="nm">{{ s.name }}</span>
-              <span class="pc">{{ s.pct.toFixed(1) }}%</span>
-              <span class="vl">{{ formatInr(s.value) }}</span>
-            </li>
-          </ul>
-        </Popover>
+          <Column field="name" header="Holding" sortable>
+            <template #body="{ data }">
+              <div class="holding-label">
+                <span class="swatch" :style="{ background: data.sliceColor }" aria-hidden="true" />
+                <RouterLink
+                  class="h-name"
+                  :to="{
+                    name: 'scheme-detail',
+                    params: { investorId, securityId: data.securityId },
+                  }"
+                  @click.stop
+                  >{{ data.name }}</RouterLink
+                >
+              </div>
+              <span class="holding-phone-detail">
+                <span class="muted">{{ qty(data.units) }} units</span>
+                <IntegrityBadge :status="data.integrity" size="sm" />
+                <span v-if="isMutualFunds && data.belowPeak !== null" class="phone-peak">
+                  <strong
+                    class="peak-status"
+                    :class="data.belowPeak === 0 ? 'at-peak' : 'below-peak'"
+                    :aria-label="
+                      data.belowPeak === 0 ? 'At peak' : peakLabel(data.belowPeak) + ' below peak'
+                    "
+                  >
+                    <i
+                      :class="data.belowPeak === 0 ? 'pi pi-arrow-up' : 'pi pi-arrow-down'"
+                      aria-hidden="true"
+                    />
+                    {{ peakLabel(data.belowPeak) }}
+                  </strong>
+                  <template v-if="showNavDetails">
+                    <small class="nav-detail"
+                      >Latest: ₹{{ formatNav(data.peak.latest_nav) }} ·
+                      {{ formatDate(data.peak.latest_date) }}</small
+                    >
+                    <small class="nav-detail"
+                      >Peak: ₹{{ formatNav(data.peak.peak_nav) }} ·
+                      {{ formatDate(data.peak.peak_date) }}</small
+                    >
+                    <small class="nav-detail"
+                      >History from {{ formatDate(data.peak.first_date) }}</small
+                    >
+                  </template>
+                </span>
+              </span>
+            </template>
+          </Column>
+          <Column
+            field="units"
+            header="Quantity"
+            sortable
+            class="num secondary-col"
+            header-class="num secondary-col"
+          >
+            <template #body="{ data }">{{ qty(data.units) }}</template>
+          </Column>
+          <Column field="value" header="Value (% of class)" sortable class="num" header-class="num">
+            <template #body="{ data }">
+              <span class="value-with-weight">
+                <span>{{ formatInr(data.value) }}</span>
+                <small class="weight">({{ data.weight.toFixed(1) }}%)</small>
+              </span>
+              <span v-if="data.returnPct !== null" class="holding-phone-detail phone-return">
+                <DeltaChip :percent="data.returnPct" :value="data.returnPct" size="sm" />
+              </span>
+            </template>
+          </Column>
+          <Column
+            v-if="isMutualFunds"
+            field="belowPeak"
+            header="NAV vs peak"
+            sortable
+            class="num secondary-col"
+            header-class="num secondary-col"
+          >
+            <template #body="{ data }">
+              <template v-if="data.belowPeak !== null">
+                <strong
+                  class="peak-status"
+                  :class="data.belowPeak === 0 ? 'at-peak' : 'below-peak'"
+                  :aria-label="
+                    data.belowPeak === 0 ? 'At peak' : peakLabel(data.belowPeak) + ' below peak'
+                  "
+                >
+                  <i
+                    :class="data.belowPeak === 0 ? 'pi pi-arrow-up' : 'pi pi-arrow-down'"
+                    aria-hidden="true"
+                  />
+                  {{ peakLabel(data.belowPeak) }}
+                </strong>
+                <template v-if="showNavDetails">
+                  <small class="nav-detail"
+                    >Latest: ₹{{ formatNav(data.peak.latest_nav) }} ·
+                    {{ formatDate(data.peak.latest_date) }}</small
+                  >
+                  <small class="nav-detail"
+                    >Peak: ₹{{ formatNav(data.peak.peak_nav) }} ·
+                    {{ formatDate(data.peak.peak_date) }}</small
+                  >
+                  <small class="nav-detail"
+                    >History from {{ formatDate(data.peak.first_date) }}</small
+                  >
+                </template>
+              </template>
+              <span v-else class="muted">{{ peakState === 'ready' ? 'No comparison' : '—' }}</span>
+            </template>
+          </Column>
+          <Column
+            field="returnPct"
+            header="Return"
+            sortable
+            class="num secondary-col"
+            header-class="num secondary-col"
+          >
+            <template #body="{ data }">
+              <DeltaChip
+                v-if="data.returnPct !== null"
+                :percent="data.returnPct"
+                :value="data.returnPct"
+                size="sm"
+              />
+              <span v-else class="muted">—</span>
+            </template>
+          </Column>
+          <Column header="Integrity" class="secondary-col" header-class="secondary-col">
+            <template #body="{ data }"
+              ><IntegrityBadge :status="data.integrity" size="sm"
+            /></template>
+          </Column>
+        </DataTable>
       </article>
     </div>
-
-    <!-- Securities: full width below. -->
-    <article class="card">
-      <h2>Securities</h2>
-      <DataTable
-        :value="holdings"
-        data-key="securityId"
-        size="small"
-        class="securities clickable-rows"
-        @row-click="(e) => openScheme(e.data.securityId)"
-      >
-        <Column field="name" header="Holding">
-          <template #body="{ data }">
-            <RouterLink
-              class="h-name"
-              :to="{ name: 'scheme-detail', params: { investorId, securityId: data.securityId } }"
-              @click.stop
-              >{{ data.name }}</RouterLink
-            >
-            <span class="holding-phone-detail">
-              <span class="muted">{{ qty(data.units) }} units</span>
-              <IntegrityBadge :status="data.integrity" size="sm" />
-            </span>
-          </template>
-        </Column>
-        <Column header="Quantity" class="num secondary-col" header-class="num secondary-col">
-          <template #body="{ data }">{{ qty(data.units) }}</template>
-        </Column>
-        <Column header="Value" class="num" header-class="num">
-          <template #body="{ data }">
-            {{ formatInr(data.value) }}
-            <span v-if="data.returnPct !== null" class="holding-phone-detail phone-return">
-              <DeltaChip :percent="data.returnPct" :value="data.returnPct" size="sm" />
-            </span>
-          </template>
-        </Column>
-        <Column header="Return" class="num secondary-col" header-class="num secondary-col">
-          <template #body="{ data }">
-            <DeltaChip
-              v-if="data.returnPct !== null"
-              :percent="data.returnPct"
-              :value="data.returnPct"
-              size="sm"
-            />
-            <span v-else class="muted">—</span>
-          </template>
-        </Column>
-        <Column header="Integrity" class="secondary-col" header-class="secondary-col">
-          <template #body="{ data }"
-            ><IntegrityBadge :status="data.integrity" size="sm"
-          /></template>
-        </Column>
-      </DataTable>
-    </article>
   </section>
 </template>
 
@@ -273,79 +433,81 @@ function qty(units: number): string {
   font-size: 0.75rem;
 }
 
-/* Composition (donut) + Breakdown (legend) as two cards in a row. */
-.bento {
+.composition-layout {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-columns: minmax(13rem, 1fr) minmax(0, 4fr);
   gap: var(--fm-space-5);
+  align-items: start;
 }
-.span-5 {
-  grid-column: span 5;
-}
-.span-7 {
-  grid-column: span 7;
-}
-.bento > * {
+.composition-layout > * {
   min-width: 0;
 }
-
-.comp-legend {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.comp-legend li {
+.holding-label {
   display: flex;
-  align-items: center;
-  gap: var(--fm-space-3);
-  padding: var(--fm-space-3) 0;
-  border-bottom: 1px solid var(--fm-border-subtle);
-  font-size: 0.875rem;
+  align-items: baseline;
+  gap: 0.45rem;
 }
-.comp-legend li:last-child {
-  border-bottom: none;
-}
-.comp-legend .sw {
-  width: 10px;
-  height: 10px;
+.swatch {
+  width: 0.55rem;
+  height: 0.55rem;
   border-radius: 3px;
   flex: none;
 }
-.comp-legend .nm {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.weight,
+.nav-detail {
+  color: var(--fm-text-muted);
+  font-size: 0.75rem;
+}
+.nav-detail {
+  display: block;
+}
+.peak-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
   white-space: nowrap;
 }
-.comp-legend .pc {
+.peak-status i {
+  font-size: 0.75em;
+}
+.peak-status.at-peak {
+  color: var(--fm-gain);
+}
+.peak-status.below-peak {
+  color: var(--fm-loss);
+}
+.value-with-weight {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0 0.35rem;
+  white-space: nowrap;
+}
+.table-note {
+  margin: 0 0 var(--fm-space-3);
   color: var(--fm-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-.comp-legend .vl {
-  min-width: 6rem;
-  text-align: right;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.comp-legend.pop {
-  min-width: 18rem;
-  max-height: 22rem;
-  overflow-y: auto;
-}
-.more-btn {
-  margin-top: var(--fm-space-3);
-  background: none;
-  border: none;
-  padding: 0.25rem 0;
-  cursor: pointer;
-  font: inherit;
   font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--p-primary-color, var(--fm-verified));
+  line-height: 1.45;
 }
-.more-btn:hover {
-  text-decoration: underline;
+.securities-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin-bottom: var(--fm-space-3);
+}
+.securities-head h2 {
+  margin: 0;
+}
+.securities-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.phone-sort {
+  display: none;
 }
 
 .card {
@@ -409,7 +571,6 @@ function qty(units: number): string {
 
 /* Blur figures while the class data loads, so momentary zeros read as loading. */
 .asset-page.is-loading .hero-net,
-.asset-page.is-loading .comp-legend,
 .asset-page.is-loading .securities {
   filter: blur(7px);
   pointer-events: none;
@@ -427,7 +588,6 @@ function qty(units: number): string {
 }
 @media (prefers-reduced-motion: reduce) {
   .asset-page.is-loading .hero-net,
-  .asset-page.is-loading .comp-legend,
   .asset-page.is-loading .securities {
     animation: none;
     opacity: 0.55;
@@ -463,12 +623,15 @@ function qty(units: number): string {
 }
 
 @media (max-width: 1024px) {
-  .span-5,
-  .span-7 {
-    grid-column: span 12;
+  .composition-layout {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 640px) {
+  .phone-sort {
+    display: inline-flex;
+    gap: 0.3rem;
+  }
   .asset-page {
     padding: var(--fm-space-4);
     gap: var(--fm-space-4);
@@ -495,21 +658,6 @@ function qty(units: number): string {
   }
   .securities :deep(.num) {
     white-space: nowrap;
-  }
-  .comp-legend li {
-    gap: 0.5rem;
-  }
-  .comp-legend .nm {
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
-  .comp-legend .vl {
-    min-width: 0;
-    white-space: nowrap;
-  }
-  .comp-legend.pop {
-    min-width: 0;
-    width: min(24rem, calc(100vw - 4rem));
   }
 }
 </style>

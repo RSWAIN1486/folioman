@@ -92,6 +92,16 @@ class AllocationBucket(Schema):
     value_inr: Decimal
 
 
+class FundNavPeakOut(Schema):
+    security_id: int
+    latest_nav: Decimal
+    latest_date: date
+    first_date: date
+    peak_nav: Decimal
+    peak_date: date
+    below_peak_pct: Decimal
+
+
 class HoldingValueRow(Schema):
     security_id: int
     name: str
